@@ -141,7 +141,7 @@
     "ulid": "^2.3.0",
     "use-debounce": "^9.0.3",
     "yup": "^0.32.11",
-    "zod": "^3.22.4"
+    "zod": "^4.6.7"
   },
   "lint-staged": {
     "**/*.{js,ts,jsx,tsx}": [
@@ -180,6 +180,9 @@
     },
     "@microsoft/api-extractor": "^7.57.5",
     "babel-plugin-jsx-dom-expressions": "0.39.8",
-    "component-register": "0.8.7"
+    "component-register": "0.8.7",
+    "@felte/validator-zod": {
+      "zod": "$zod"
+    }
   }
 }
