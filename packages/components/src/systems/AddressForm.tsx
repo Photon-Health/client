@@ -7,15 +7,13 @@ import AddressAutocompleteInput from '../particles/AddressAutocompleteInput';
 
 export const addressSchema = zod.object({
   street1: zod
-    .string({ required_error: 'Address line 1 is required' })
+    .string({ error: 'Address line 1 is required' })
     .min(1, { message: 'Address line 1 is required' }),
   street2: zod.string().optional(),
-  city: zod.string({ required_error: 'City is required' }).min(1, { message: 'City is required' }),
-  state: zod
-    .string({ required_error: 'State is required' })
-    .length(2, { message: 'Enter a valid state' }),
+  city: zod.string({ error: 'City is required' }).min(1, { message: 'City is required' }),
+  state: zod.string({ error: 'State is required' }).length(2, { message: 'Enter a valid state' }),
   postalCode: zod
-    .string({ required_error: 'Zip code is required' })
+    .string({ error: 'Zip code is required' })
     .regex(zipCodeRegex, 'Enter a valid zip code')
 });
 

@@ -81,7 +81,7 @@
     "vite-plugin-dts": "^4.5.4",
     "vite-plugin-solid": "2.11.6",
     "vite-tsconfig-paths": "^5.1.4",
-    "vitest": "^4.1.11",
+    "vitest": "^4.1.12",
     "ws": "^8.21.0"
   },
   "dependencies": {
@@ -112,7 +112,7 @@
     "graphiql": "^2.4.1",
     "graphql": "^16.14.0",
     "graphql-request": "^6.1.0",
-    "graphql-scalars": "^1.23.0",
+    "graphql-scalars": "^2.0.1",
     "graphql-tag": "^2.12.6",
     "jwt-decode": "^3.1.2",
     "libphonenumber-js": "^1.10.24",
@@ -128,7 +128,7 @@
     "react-infinite-scroll-component": "^6.1.0",
     "react-input-mask": "^3.0.0-alpha.2",
     "react-intersection-observer": "^9.16.0",
-    "react-router-dom": "7.18.2",
+    "react-router-dom": "7.18.5",
     "react-table": "^7.8.0",
     "react-test-renderer": "18.2.0",
     "solid-js": "^1.9.17",
@@ -141,7 +141,7 @@
     "ulid": "^2.3.0",
     "use-debounce": "^9.0.3",
     "yup": "^0.32.11",
-    "zod": "^3.22.4"
+    "zod": "^4.6.7"
   },
   "lint-staged": {
     "**/*.{js,ts,jsx,tsx}": [
@@ -157,7 +157,10 @@
   },
   "overrides": {
     "lodash": "^4.18.1",
-    "undici": "^7.30.0",
+    "undici": "^7.30.1",
+    "decode-uri-component": "^0.5.1",
+    "follow-redirects": "^1.16.1",
+    "@graphql-tools/utils": "^12.0.3",
     "markdown-it": "^14.3.3",
     "ws": "^8.21.0",
     "picomatch": "4.0.4",
@@ -166,17 +169,24 @@
     },
     "rollup": "4.59.0",
     "koa": "2.16.4",
-    "minimatch": "^10.2.3",
+    "minimatch": "^11.0.1",
     "glob": "^10.4.6",
     "svgo": "^3.3.5",
     "immutable": "5.1.8",
     "esbuild": "^0.28.1",
     "nx": {
-      "smol-toml": "1.7.1",
+      "smol-toml": "^1.9.0",
       "axios": "^1.20.0"
     },
     "@microsoft/api-extractor": "^7.57.5",
     "babel-plugin-jsx-dom-expressions": "0.39.8",
-    "component-register": "0.8.7"
+    "component-register": "0.8.7",
+    "@felte/validator-zod": {
+      "zod": "$zod"
+    },
+    "brace-expansion": "^5.0.12",
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.5"
+    }
   }
 }
