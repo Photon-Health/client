@@ -81,7 +81,7 @@
     "vite-plugin-dts": "^4.5.4",
     "vite-plugin-solid": "2.11.6",
     "vite-tsconfig-paths": "^5.1.4",
-    "vitest": "^4.1.11",
+    "vitest": "^4.1.12",
     "ws": "^8.21.0"
   },
   "dependencies": {
@@ -169,13 +169,13 @@
     },
     "rollup": "4.59.0",
     "koa": "2.16.4",
-    "minimatch": "^10.2.3",
+    "minimatch": "^11.0.1",
     "glob": "^10.4.6",
     "svgo": "^3.3.5",
     "immutable": "5.1.8",
     "esbuild": "^0.28.1",
     "nx": {
-      "smol-toml": "1.7.1",
+      "smol-toml": "^1.9.0",
       "axios": "^1.20.0"
     },
     "@microsoft/api-extractor": "^7.57.5",
@@ -183,6 +183,10 @@
     "component-register": "0.8.7",
     "@felte/validator-zod": {
       "zod": "$zod"
+    },
+    "brace-expansion": "^5.0.12",
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.5"
     }
   }
 }
