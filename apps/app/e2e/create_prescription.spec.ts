@@ -65,9 +65,11 @@ test('user can create patient then add, edit, and delete a draft prescription', 
 
   // add draft
   await medSearchInput.fill('Amoxicillin');
+  // Pick a capsule explicitly: the first "Amoxicillin" result can be a suspension, which doesn't
+  // offer "Capsule" as a dispense unit.
   const amoxicillinOption = page
     .locator('sl-menu-item')
-    .filter({ hasText: /Amoxicillin/i })
+    .filter({ hasText: /Amoxicillin Oral Capsule/i })
     .first();
   await expect(amoxicillinOption).toBeVisible({ timeout: 10_000 });
   await amoxicillinOption.click();
