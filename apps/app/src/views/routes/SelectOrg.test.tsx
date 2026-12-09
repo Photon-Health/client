@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse } from 'msw';
 import { beforeEach, expect, test, vi } from 'vitest';
 
-import { harness, setupHarness } from '../../test-utils';
+import { setupHarness } from '../../test-utils';
 import { SelectOrg } from './SelectOrg';
 
 // SelectOrg needs more of usePhoton than the global harness mock exposes
@@ -77,7 +77,6 @@ beforeEach(() => {
     { id: 'org_a', name: 'alpha health' },
     { id: 'org_b', name: 'beta clinic' }
   ];
-  harness.featureFlags.select_org_invites = true;
 });
 
 test('shows orgs and pending invites together; expired invites are hidden', async () => {
@@ -164,31 +163,6 @@ test('single org auto-logs in when the only invite is for that same org', async 
   });
 });
 
-test('flag off: invites are not shown', async () => {
-  harness.featureFlags.select_org_invites = false;
-  mockInvites([makeInvite()]);
-
-  renderWithProviders(<SelectOrg />);
-
-  expect(await screen.findByText('Alpha health')).toBeInTheDocument();
-  expect(screen.queryByText(/pending invitations/i)).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /join/i })).not.toBeInTheDocument();
-});
-
-test('flag off: single org auto-logs in even with pending invites', async () => {
-  harness.featureFlags.select_org_invites = false;
-  photonMock.organizations = [{ id: 'org_a', name: 'alpha health' }];
-  mockInvites([makeInvite()]);
-
-  renderWithProviders(<SelectOrg />);
-
-  await waitFor(() => {
-    expect(photonMock.login).toHaveBeenCalledWith(
-      expect.objectContaining({ organizationId: 'org_a' })
-    );
-  });
-});
-
 test('single org with no invites auto-logs in', async () => {
   photonMock.organizations = [{ id: 'org_a', name: 'alpha health' }];
   mockInvites([]);
@@ -201,4 +175,79 @@ test('single org with no invites auto-logs in', async () => {
     );
   });
   expect(photonMock.setOrganization).toHaveBeenCalledWith('org_a');
+});
+
+test('no orgs with a pending invite shows the invite instead of logging out', async () => {
+  photonMock.organizations = [];
+  mockInvites([makeInvite()]);
+
+  renderWithProviders(<SelectOrg />);
+
+  expect(await screen.findByText('Invited org')).toBeInTheDocument();
+  expect(screen.getByText(/you have pending invitations/i)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /join/i })).toBeInTheDocument();
+  expect(photonMock.logout).not.toHaveBeenCalled();
+});
+
+test('no orgs and no invites logs out with the no-orgs warning', async () => {
+  photonMock.organizations = [];
+  mockInvites([]);
+
+  renderWithProviders(<SelectOrg />);
+
+  await waitFor(() => {
+    expect(photonMock.logout).toHaveBeenCalledWith({
+      returnTo: expect.stringContaining('orgs=0')
+    });
+  });
+});
+
+test('no orgs and only expired invites logs out', async () => {
+  photonMock.organizations = [];
+  mockInvites([makeInvite({ expired: true })]);
+
+  renderWithProviders(<SelectOrg />);
+
+  await waitFor(() => {
+    expect(photonMock.logout).toHaveBeenCalledWith({
+      returnTo: expect.stringContaining('orgs=0')
+    });
+  });
+});
+
+test('no orgs and a failed invites lookup shows a retry instead of logging out', async () => {
+  photonMock.organizations = [];
+  server.use(
+    clinicalGql.query('MyInvites', () =>
+      HttpResponse.json({ errors: [{ message: 'boom' }] }, { status: 500 })
+    )
+  );
+
+  renderWithProviders(<SelectOrg />);
+
+  expect(await screen.findByText(/couldn't check for invitations/i)).toBeInTheDocument();
+  expect(photonMock.logout).not.toHaveBeenCalled();
+
+  mockInvites([makeInvite()]);
+  await userEvent.click(screen.getByRole('button', { name: /try again/i }));
+
+  expect(await screen.findByRole('button', { name: /join/i })).toBeInTheDocument();
+  expect(photonMock.logout).not.toHaveBeenCalled();
+});
+
+test('single org still auto-logs in when the invites lookup fails', async () => {
+  photonMock.organizations = [{ id: 'org_a', name: 'alpha health' }];
+  server.use(
+    clinicalGql.query('MyInvites', () =>
+      HttpResponse.json({ errors: [{ message: 'boom' }] }, { status: 500 })
+    )
+  );
+
+  renderWithProviders(<SelectOrg />);
+
+  await waitFor(() => {
+    expect(photonMock.login).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: 'org_a' })
+    );
+  });
 });
