@@ -8,7 +8,7 @@ test('create test patient and order via clinical app', async ({ page }) => {
   test.setTimeout(120_000);
   await loginViaAuth0(page);
   await createPatientAndStartPrescription(page);
-  await createDraftPrescription(page, 'Amoxicillin');
+  await createDraftPrescription(page, 'Amoxicillin', /Amoxicillin Oral Capsule/i);
   await clickSendOrder(page);
 
   // Extract orderId from order details page URL
@@ -58,17 +58,16 @@ async function createPatientAndStartPrescription(page: Page) {
   await page.waitForURL(/\/prescriptions\/new\?patientId=/);
 }
 
-async function createDraftPrescription(page: Page, medicationName: string) {
+async function createDraftPrescription(page: Page, searchText: string, optionText: RegExp) {
   const medSearchInput = page.getByPlaceholder('Type medication');
   await expect(medSearchInput).toBeVisible({ timeout: 30_000 });
 
-  await medSearchInput.fill(medicationName);
-  const amoxicillinOption = page
-    .locator('sl-menu-item')
-    .filter({ hasText: medicationName })
-    .first();
-  await expect(amoxicillinOption).toBeVisible({ timeout: 10_000 });
-  await amoxicillinOption.click();
+  await medSearchInput.fill(searchText);
+  // Pick a specific dosage form: the first search result can be a suspension, which doesn't
+  // offer "Capsule" as a dispense unit.
+  const medicationOption = page.locator('sl-menu-item').filter({ hasText: optionText }).first();
+  await expect(medicationOption).toBeVisible({ timeout: 10_000 });
+  await medicationOption.click();
 
   await page.getByLabel('Quantity').fill('30');
   await page.getByLabel('Dispense Unit').selectOption('Capsule');

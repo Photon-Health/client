@@ -132,15 +132,11 @@ export const SupervisorCard = (props: SupervisorCardProps) => {
 };
 
 const supervisorInputSchema = zod.object({
-  firstName: zod
-    .string({ required_error: 'First name is required' })
-    .min(1, 'First name is required'),
-  lastName: zod.string({ required_error: 'Last name is required' }).min(1, 'Last name is required'),
-  npi: zod.coerce
-    .string({ required_error: 'NPI is required' })
-    .regex(npiRegex, 'Enter a valid 10-digit NPI'),
+  firstName: zod.string({ error: 'First name is required' }).min(1, 'First name is required'),
+  lastName: zod.string({ error: 'Last name is required' }).min(1, 'Last name is required'),
+  npi: zod.coerce.string().regex(npiRegex, 'Enter a valid 10-digit NPI'),
   phone: zod
-    .string({ required_error: 'Phone number is required' })
+    .string({ error: 'Phone number is required' })
     .min(1, 'Phone number is required')
     .refine((value) => validateRealPhoneNumber(value), 'Enter a valid phone number'),
   ...addressSchema.shape
