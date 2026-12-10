@@ -64,6 +64,7 @@ export const Profile = () => {
       middle: user?.name?.middle ?? undefined,
       last: user?.name?.last ?? ''
     },
+    email: user?.email ?? '',
     roles: mapAndSortRoles(user?.roles ?? []),
     phone: user?.phone ?? '',
     fax: user?.fax ?? '',
