@@ -64,7 +64,6 @@ export const Profile = () => {
       middle: user?.name?.middle ?? undefined,
       last: user?.name?.last ?? ''
     },
-    email: user?.email ?? '',
     roles: mapAndSortRoles(user?.roles ?? []),
     phone: user?.phone ?? '',
     fax: user?.fax ?? '',
@@ -152,7 +151,6 @@ export const Profile = () => {
               state: values?.address?.state?.value ?? '',
               country: 'US'
             },
-            email: values.email,
             npi: values.npi,
             phone: values.phone,
             fax: values.fax

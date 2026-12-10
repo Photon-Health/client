@@ -13,7 +13,6 @@ export const profileFormSchema = yup.object({
     middle: yup.string(),
     last: yup.string().required('Last name is required')
   }),
-  email: yup.string().required('Email is required').email('Enter a valid email'),
   // `roles` is not editable in this form but need to keep to use for validation
   // in other fields
   roles: rolesSchema.required().min(1, 'Must have at least one role'),
@@ -105,13 +104,6 @@ export const ProfileForm: FC<FormikProps<ProfileYupType>> = ({
           </FormLabel>
           <Field name="name.last" component={FieldComponent} />
           <ErrorMessage name="name.last" component={FormErrorMessage} />
-        </FormControl>
-        <FormControl pb="2" isRequired isInvalid={!!errors?.email}>
-          <FormLabel htmlFor="email" mb={1}>
-            Email
-          </FormLabel>
-          <Field name="email" component={FieldComponent} />
-          <ErrorMessage name="email" component={FormErrorMessage} />
         </FormControl>
         <FormControl pb="2" isRequired={isPrescriber} isInvalid={!!errors?.phone}>
           <FormLabel htmlFor="phone" mb={1}>
