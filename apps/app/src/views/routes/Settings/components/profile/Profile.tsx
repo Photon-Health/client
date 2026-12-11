@@ -152,7 +152,6 @@ export const Profile = () => {
               state: values?.address?.state?.value ?? '',
               country: 'US'
             },
-            email: values.email,
             npi: values.npi,
             phone: values.phone,
             fax: values.fax

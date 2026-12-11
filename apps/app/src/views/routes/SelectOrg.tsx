@@ -17,7 +17,6 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import { usePhoton } from '@photonhealth/react';
 import { useEffect, useMemo } from 'react';
 
-import { useFeatureFlag } from '../../hooks/useFeatureFlag';
 import { myInvitesQuery } from '../../queries/clinical-api';
 
 const displayName = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
@@ -31,18 +30,17 @@ export const SelectOrg = () => {
   const { login, logout, getOrganizations, setOrganization, clinicalClient } = usePhoton();
   const { organizations, loading } = getOrganizations();
 
-  // Not passing in any user ID here, just using this as a basic "on-off" switch.
-  const { enabled: invitesEnabled, loading: flagLoading } = useFeatureFlag('select_org_invites');
-
-  const { data: invitesData, loading: invitesLoading } = useQuery(myInvitesQuery, {
+  const {
+    data: invitesData,
+    loading: invitesLoading,
+    error: invitesError,
+    refetch: refetchInvites
+  } = useQuery(myInvitesQuery, {
     client: clinicalClient,
-    skip: !invitesEnabled
+    notifyOnNetworkStatusChange: true
   });
 
   const pendingInvites = useMemo(() => {
-    if (!invitesEnabled) {
-      return [];
-    }
     const memberOrgIds = new Set<string>(
       (organizations || []).map((org: { id: string }) => org.id)
     );
@@ -58,10 +56,14 @@ export const SelectOrg = () => {
       seenOrgIds.add(orgId);
       return true;
     });
-  }, [organizations, invitesData, invitesEnabled]);
+  }, [organizations, invitesData]);
+
+  // With no orgs, invites are the only way in, so a failed invites lookup must not
+  // be mistaken for "no invites" (which would log the user out).
+  const invitesUnavailable = !!invitesError && organizations?.length === 0;
 
   useEffect(() => {
-    if (loading || flagLoading || invitesLoading) {
+    if (loading || invitesLoading || invitesUnavailable) {
       return;
     }
 
@@ -90,7 +92,7 @@ export const SelectOrg = () => {
         organizationId: organizations[0].id
       });
     }
-  }, [organizations, loading, flagLoading, invitesLoading, pendingInvites]);
+  }, [organizations, loading, invitesLoading, invitesUnavailable, pendingInvites]);
 
   useEffect(() => {
     if (searchParams.has('orgs')) {
@@ -160,11 +162,41 @@ export const SelectOrg = () => {
     </HStack>
   ));
 
-  if (loading || flagLoading || invitesLoading) {
+  if (loading || invitesLoading) {
     return (
       <Center padding="1.5em" height="100vh">
         <CircularProgress isIndeterminate color="green.300" />
       </Center>
+    );
+  }
+
+  if (invitesUnavailable) {
+    return (
+      <Container maxW="2xl">
+        <Card p={5} mt={5} borderTopWidth="4px" borderColor="accent">
+          <Stack spacing="3" align="center" textAlign="center">
+            <Text fontSize="lg" fontWeight="medium">
+              We couldn't check for invitations
+            </Text>
+            <Text color="muted" fontSize="sm">
+              Your account isn't part of an organization yet, and we couldn't load your pending
+              invitations. Please try again.
+            </Text>
+            <HStack spacing="3">
+              <Button size="sm" variant="primary" onClick={() => refetchInvites()}>
+                Try again
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => logout({ returnTo: window.location.origin })}
+              >
+                Log out
+              </Button>
+            </HStack>
+          </Stack>
+        </Card>
+      </Container>
     );
   }
 
