@@ -13,8 +13,6 @@ import {
   WOMENS_INTERNATIONAL_PHARMACY_ID,
   REDROCK_SPRINGVILLE_PHARMACY_ID,
   REDROCK_STGEORGE_PHARMACY_ID,
-  COST_PLUS_PHARMACY_ID,
-  WALMART_MAIL_ORDER_PHARMACY_ID,
   STRIVE_PHARMACY_ID,
   HONEYBEE_PHARMACY_ID,
   FUZERX_PHARMACY_ID,
@@ -32,8 +30,7 @@ import {
  */
 
 const defaultSettings = {
-  provider: [],
-  patient: []
+  provider: []
 };
 
 /**
@@ -42,8 +39,7 @@ const defaultSettings = {
 export const photon = function (organizationId: string | undefined): MailOrderPharmacyConfigs {
   const orgConfig = organizationId ? organizationSettings[organizationId] : undefined;
   return {
-    provider: orgConfig?.provider ?? defaultSettings.provider,
-    patient: orgConfig?.patient ?? defaultSettings.patient
+    provider: orgConfig?.provider ?? defaultSettings.provider
   };
 };
 
@@ -140,10 +136,6 @@ const organizationSettings: {
   // Ognomy
   org_2B1yxV6yS9ROqV1g: {
     provider: [GIFTHEALTH_PHARMACY_ID, FUZERX_LILLY_PHARMACY_ID, AMAZON_PHARMACY_ID]
-  },
-  // Sana Care
-  org_boRh5PcUzFhvyiue: {
-    patient: [AMAZON_PHARMACY_ID, COST_PLUS_PHARMACY_ID, WALMART_MAIL_ORDER_PHARMACY_ID]
   },
   // Moment Health
   org_fdq7ceDPlQlO5e3J: {

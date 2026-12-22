@@ -39,5 +39,8 @@
   },
   "engines": {
     "node": ">=16"
+  },
+  "devDependencies": {
+    "@rudderstack/analytics-js": "^3.22.0"
   }
 }

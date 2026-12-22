@@ -63,9 +63,9 @@ export default tseslint.config(
     }
   },
 
-  // React apps (apps/app, apps/patient)
+  // React app (apps/app)
   {
-    files: ['apps/app/**/*.{ts,tsx}', 'apps/patient/**/*.{ts,tsx}'],
+    files: ['apps/app/**/*.{ts,tsx}'],
     ...reactPlugin.configs.flat.recommended,
     plugins: {
       react: reactPlugin,
