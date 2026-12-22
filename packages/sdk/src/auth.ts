@@ -342,10 +342,14 @@ export class AuthManager {
       }
     };
 
+    const getToken = () => this.authentication.getTokenSilently(this.silentOptions(opts));
     let token;
     try {
       token = await this.waitForSilentAuth(
-        this.authentication.getTokenSilently(this.silentOptions(opts))
+        // Auth0 shares one promise between concurrent calls. Only a cache-only
+        // check (getCachedAccessToken) resolves empty; having joined one says
+        // nothing about the session, so ask again rather than redirect.
+        getToken().then((result) => result ?? getToken())
       );
     } catch (e) {
       if (e instanceof SessionTimeoutError) throw e;
@@ -384,6 +388,26 @@ export class AuthManager {
     }
   ): Promise<string> {
     return await this._getAccessToken({ audience: audience ?? this.audience });
+  }
+
+  /**
+   * Returns the access token already in Auth0's cache, if it is still valid.
+   * Never starts a silent sign-in, popup or redirect of its own.
+   * @returns
+   */
+  public async getCachedAccessToken(): Promise<string | undefined> {
+    try {
+      return await this.authentication.getTokenSilently({
+        cacheMode: 'cache-only',
+        authorizationParams: {
+          audience: this.audience || undefined,
+          ...(this.organization ? { organization: this.organization } : {})
+        }
+      });
+    } catch {
+      // Joined a silent sign-in that was still running, and it failed.
+      return undefined;
+    }
   }
 
   /**

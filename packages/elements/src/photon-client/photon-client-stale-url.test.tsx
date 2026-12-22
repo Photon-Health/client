@@ -132,3 +132,134 @@ test('a blocked login loop offers an explicit retry and preserves the return pat
     window.sessionStorage.clear();
   }
 });
+
+describe('externalUserId', () => {
+  const props = { id: 'test-client', autoLogin: false, externalUserId: 'usr_testId1111' };
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/prescribe');
+    window.sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    window.sessionStorage.clear();
+  });
+
+  test('a failed renewal redirects to login without logging out', async () => {
+    vi.useFakeTimers();
+    renderPhotonClient(props);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(auth0.getTokenSilently).toHaveBeenCalled();
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+
+    auth0.getTokenSilently.mockRejectedValue(new Error('Login required'));
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(auth0.loginWithRedirect).toHaveBeenCalledTimes(1);
+    expect(auth0.logout).not.toHaveBeenCalled();
+  });
+
+  test('a different signed-in user is logged out and sent to login', async () => {
+    renderPhotonClient({ ...props, externalUserId: 'usr_other' });
+
+    await waitFor(() => expect(auth0.logout).toHaveBeenCalled());
+    expect(auth0.loginWithRedirect).toHaveBeenCalled();
+  });
+
+  test('a signed-out user is left alone when autoLogin is off', async () => {
+    auth0.getUser.mockResolvedValue(undefined);
+    renderPhotonClient(props);
+
+    await waitFor(() => expect(auth0.getUser).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(auth0.logout).not.toHaveBeenCalled();
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+  });
+
+  test('a failed logout is reported and still attempts login', async () => {
+    const error = new Error('Logout failed');
+    auth0.logout.mockRejectedValue(error);
+    renderPhotonClient({ ...props, externalUserId: 'usr_other' });
+
+    await waitFor(() =>
+      expect(console.error).toHaveBeenCalledWith('[PhotonClient]: Failed to sign out.', error)
+    );
+    expect(auth0.loginWithRedirect).toHaveBeenCalled();
+  });
+});
+
+test('an automatic login that fails to start offers a manual sign-in', async () => {
+  window.history.replaceState(null, '', '/prescribe');
+  window.sessionStorage.clear();
+  auth0.getTokenSilently.mockRejectedValue(new Error('Login required'));
+  auth0.loginWithRedirect.mockRejectedValue(new Error('Offline'));
+  try {
+    const view = renderPhotonClient({ id: 'test-client', autoLogin: true });
+
+    await view.findByRole('button', { name: 'Sign in to Photon' });
+    expect(console.error).toHaveBeenCalledWith(
+      '[PhotonClient]: Failed to start sign-in.',
+      expect.objectContaining({ message: 'Offline' })
+    );
+  } finally {
+    window.sessionStorage.clear();
+  }
+});
+
+describe('a silent sign-in that outlasts the deadline', () => {
+  // Like Auth0: a cache-only read finds nothing until a token request succeeds.
+  let cached: string | undefined;
+  let requestToken: () => Promise<string>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.history.replaceState(null, '', '/prescribe');
+    window.sessionStorage.clear();
+    cached = undefined;
+    requestToken = () => new Promise(() => {});
+    auth0.getTokenSilently.mockImplementation((opts: { cacheMode?: string }) =>
+      opts.cacheMode === 'cache-only' ? Promise.resolve(cached) : requestToken()
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    auth0.getTokenSilently.mockReset();
+    window.sessionStorage.clear();
+  });
+
+  const signInButton = (view: ReturnType<typeof renderPhotonClient>) =>
+    view.queryByRole('button', { name: 'Sign in to Photon' });
+
+  test('recovers without a click once the token arrives', async () => {
+    const view = renderPhotonClient({ id: 'test-client', autoLogin: true });
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(signInButton(view)).toBeInTheDocument();
+
+    cached = 'late-token';
+    requestToken = () => Promise.resolve('late-token');
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(signInButton(view)).not.toBeInTheDocument();
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+  });
+
+  test('keeps the workflow on screen and retries when already signed in', async () => {
+    requestToken = () => Promise.resolve('test-access-token');
+    const view = renderPhotonClient({ id: 'test-client', autoLogin: true });
+    await vi.advanceTimersByTimeAsync(0);
+
+    const hung = vi.fn(() => new Promise<string>(() => {}));
+    requestToken = hung;
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(hung).toHaveBeenCalledTimes(1);
+    expect(signInButton(view)).not.toBeInTheDocument();
+    expect(view.container.querySelector('slot')).toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(hung).toHaveBeenCalledTimes(2);
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+  });
+});

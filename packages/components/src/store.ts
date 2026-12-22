@@ -82,8 +82,9 @@ export class PhotonClientStore {
     /** Resolves to whether the authorization code exchange actually succeeded. */
     handleRedirect: (url?: string) => Promise<boolean>;
     checkSession: () => Promise<void>;
+    recoverSession: () => Promise<void>;
     login: (args?: object) => Promise<void>;
-    logout: () => void;
+    logout: () => Promise<void>;
   };
   public getSDK: () => PhotonClient;
   public clinical: {
@@ -144,6 +145,7 @@ export class PhotonClientStore {
   };
 
   public autoLogin: boolean;
+  private sessionTimedOut = false;
 
   public constructor(sdk: PhotonClient, autoLogin = false) {
     this.sdk = sdk;
@@ -267,6 +269,7 @@ export class PhotonClientStore {
         }
       },
       checkSession: this.checkSession.bind(this),
+      recoverSession: this.recoverSession.bind(this),
       login: this.login.bind(this),
       logout: this.logout.bind(this)
     };
@@ -303,6 +306,16 @@ export class PhotonClientStore {
     return this.sdk;
   }
 
+  /**
+   * After a timeout, picks up a token that arrived late or from another tab.
+   * Reads only the cache, so it can't restart sign-in behind the retry button.
+   */
+  private async recoverSession() {
+    if (!this.sessionTimedOut) return;
+    const token = await this.sdk.authentication.getCachedAccessToken();
+    if (token && this.sessionTimedOut) await this.checkSession();
+  }
+
   private async checkSession() {
     const auth = this.sdk.authentication;
     try {
@@ -331,10 +344,14 @@ export class PhotonClientStore {
         permissions,
         error: undefined
       });
+      this.sessionTimedOut = false;
     } catch (err) {
-      const needsLogin =
-        err instanceof Error &&
-        (err.name === 'LoginLoopError' || err.name === 'SessionTimeoutError');
+      const timedOut = err instanceof Error && err.name === 'SessionTimeoutError';
+      // Slow is not signed out. Keep the user's work on screen; the next
+      // background check tries again.
+      if (timedOut && this.store.authentication.isAuthenticated) return;
+      this.sessionTimedOut = timedOut;
+      const needsLogin = err instanceof Error && (err.name === 'LoginLoopError' || timedOut);
       this.setStore('authentication', {
         user: undefined,
         isAuthenticated: false,

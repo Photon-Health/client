@@ -345,3 +345,30 @@ describe('silent auth deadline', () => {
     expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
   });
 });
+
+describe('getCachedAccessToken', () => {
+  test('reads only the cache and never starts a login', async () => {
+    const auth0 = makeAuth0Client({ getTokenSilently: vi.fn().mockResolvedValue(undefined) });
+    await expect(makeManager(auth0).getCachedAccessToken()).resolves.toBeUndefined();
+    expect(auth0.getTokenSilently).toHaveBeenCalledWith(
+      expect.objectContaining({ cacheMode: 'cache-only' })
+    );
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+  });
+
+  test('treats a failure it joined as no token', async () => {
+    const auth0 = makeAuth0Client({
+      getTokenSilently: vi.fn().mockRejectedValue(new Error('Login required'))
+    });
+    await expect(makeManager(auth0).getCachedAccessToken()).resolves.toBeUndefined();
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+  });
+
+  test('a token request that joined a cache-only check asks again', async () => {
+    const auth0 = makeAuth0Client({
+      getTokenSilently: vi.fn().mockResolvedValueOnce(undefined).mockResolvedValue('a-token')
+    });
+    await expect(makeManager(auth0).getAccessToken()).resolves.toBe('a-token');
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+  });
+});

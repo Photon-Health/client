@@ -81,6 +81,25 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
     }
   };
 
+  // The effect below can't await these: Solid stops tracking after an await.
+  const [loginFailed, setLoginFailed] = createSignal(false);
+  const startLogin = () => {
+    const appState = props.redirectPath ? { returnTo: props.redirectPath } : {};
+    client.authentication.login({ appState }).catch((error) => {
+      console.error('[PhotonClient]: Failed to start sign-in.', error);
+      setLoginFailed(true);
+    });
+  };
+  const startLogout = () => {
+    client.authentication.logout().catch((error) => {
+      console.error('[PhotonClient]: Failed to sign out.', error);
+    });
+  };
+  const needsManualLogin = () =>
+    props.autoLogin &&
+    (!!client.authentication.state.error ||
+      (loginFailed() && !client.authentication.state.isAuthenticated));
+
   const handleRedirect = async () => {
     const successfulRedirect = await store()?.authentication.handleRedirect();
     // Only honor redirectPath when the exchange actually succeeds.
@@ -100,6 +119,10 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
     );
   };
 
+  // Sign-in can still finish after we stop waiting for it. Does nothing unless
+  // the last check timed out.
+  makeTimer(() => void client.authentication.recoverSession(), 5000, setInterval);
+
   createEffect(() => {
     if (hasAuthParams() && store()) {
       handleRedirect();
@@ -112,28 +135,23 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
     // A failed login (e.g. the SDK broke a login loop) stays failed until the
     // user acts: both branches below would redirect again.
     if (!store()?.authentication.state.isLoading && !store()?.authentication.state.error) {
+      const user = store().authentication.state.user as User | undefined;
       // If autoLogin, then automatically log in
       if (!store()?.authentication.state.isAuthenticated && props.autoLogin) {
-        const args: any = { appState: {} };
-        if (props.redirectPath) {
-          args.appState.returnTo = props.redirectPath;
-        }
-        store()?.authentication.login(args);
+        startLogin();
       } else if (
         // If `externalUserId` is set, then we check if it matches the logged in user
         // If it doesn't match then logout and then immediately log back in if possible
         props.externalUserId != null &&
+        // No user is not a mismatch: a failed session check clears the user, and
+        // logging out here would replace the login redirect already under way.
+        user &&
         // Note that we check the last piece of the `sub` which is the id from the auth provider
         // We do an exact match on this last section because ids are not guaranteed to not be substrings of the other
-        (store().authentication.state.user as User | undefined)?.sub?.split('|').reverse()[0] !==
-          props.externalUserId
+        user.sub?.split('|').reverse()[0] !== props.externalUserId
       ) {
-        store()?.authentication.logout();
-        const args: any = { appState: {} };
-        if (props.redirectPath) {
-          args.appState.returnTo = props.redirectPath;
-        }
-        store()?.authentication.login(args);
+        startLogout();
+        startLogin();
       }
     }
   });
@@ -164,7 +182,7 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
               appAnalyticsProperties={props.appAnalyticsProperties}
             >
               <Show
-                when={!props.autoLogin || !client.authentication.state.error}
+                when={!needsManualLogin()}
                 fallback={
                   <div role="alert">
                     <p>
