@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Photon Health client monorepo — a healthcare platform with a clinical provider app and a patient-facing app, plus shared packages (components, SDK, elements).
+Photon Health client monorepo — a healthcare platform with a clinical provider app, plus shared packages (components, SDK, elements).
 
 ## Common Commands
 
@@ -15,9 +15,6 @@ npm i                         # Install all dependencies
 npm nx run app:pullenv        # Get env vars for clinical app (boson env)
 npm run app                   # Run clinical app (boson env, with codegen watch)
 npm run app:tau               # Run clinical app (local tau env)
-npm nx run patient:pullenv    # Get env vars for patient app (boson env)
-npm run patient               # Run patient app (boson env, with codegen watch)
-npm run patient:tau           # Run patient app (local tau env)
 npx nx run elements:start     # Elements dev server at localhost:3000 (no hot reload)
 ```
 
@@ -27,7 +24,6 @@ npx nx run elements:start     # Elements dev server at localhost:3000 (no hot re
 npm run lint             # Lint all projects
 npm run lint:fix         # Fix lint + prettier issues across all projects
 npx nx run app:lint      # Lint clinical app only
-npx nx run patient:lint  # Lint patient app only
 npx nx run elements:lint # Lint elements only
 ```
 
@@ -37,11 +33,6 @@ npx nx run elements:lint # Lint elements only
 # Clinical app (Vitest)
 npx nx run app:test                      # Run all tests
 npx nx run app:test -- MyComponent       # Run single test file
-
-# Patient app (Vitest)
-npx nx run patient:test                  # Run all tests (single run)
-npx nx run patient:test:watch            # Run tests in watch mode
-npx nx run patient:test:ui               # Run tests with Vitest UI
 
 # Components (Vitest)
 npx nx run components:test
@@ -58,17 +49,14 @@ npx nx run app:e2e:ui                    # Interactive UI mode
 
 ```bash
 npx nx run app:build:boson               # Build clinical app (dev)
-npx nx run patient:build:boson           # Build patient app (dev)
 npx nx run elements:build                # Build elements library
 npx nx run app:tsc:boson                 # Type check clinical app
-npx nx run patient:tsc:boson             # Type check patient app
 ```
 
 ### GraphQL Codegen
 
 ```bash
 npx nx run app:codegen                   # Generate types (boson)
-npx nx run patient:codegen               # Generate types (boson)
 npx nx run sdk:codegen:clinical-api      # Generate types for clinical-api (boson)
 ```
 
@@ -94,7 +82,6 @@ Browser bookmarklets for dev/testing workflows live in `tools/bookmarklets/` as 
 ```
 apps/
   app/        — Clinical provider app (React + CRA via react-app-rewired + Webpack)
-  patient/    — Patient-facing app (React + CRA via react-app-rewired)
 
 packages/
   components/ — Solid.js + Tailwind UI component library (used by elements, NOT a web component library)
@@ -116,7 +103,7 @@ Pure **Solid.js + TypeScript** component library (private, not published to npm)
 
 When building new UI for Photon Elements, add Solid.js components here and compose them in `packages/elements`.
 
-**Never import from `@photonhealth/components` (or any path into `packages/components/src`) inside `apps/app` or `apps/patient`.** Both apps use React's JSX transform (`"jsx": "react-jsx"`), while `packages/components` uses Solid's (`"jsxImportSource": "solid-js"`). Importing across that boundary causes TypeScript to type-check Solid JSX as React JSX, producing spurious errors (`class` vs `className`, `Show`/`Match` not valid JSX components, etc.). Any types that need to cross this boundary belong in `packages/sdk` — see **Shared types** in Code Conventions.
+**Never import from `@photonhealth/components` (or any path into `packages/components/src`) inside `apps/app`.** The app uses React's JSX transform (`"jsx": "react-jsx"`), while `packages/components` uses Solid's (`"jsxImportSource": "solid-js"`). Importing across that boundary causes TypeScript to type-check Solid JSX as React JSX, producing spurious errors (`class` vs `className`, `Show`/`Match` not valid JSX components, etc.). Any types that need to cross this boundary belong in `packages/sdk` — see **Shared types** in Code Conventions.
 
 #### `packages/sdk` — Core JS SDK
 
@@ -158,17 +145,17 @@ const mailOrderProviders = getOrgMailOrderPharms(user?.org_id)?.provider;
 
 ### Key Technology Choices
 
-- **React 18** with **React Router v6** for both apps
+- **React 18** with **React Router v6** for the clinical app
 - **Solid.js** with **solid-element** for `packages/components` (UI library) and `packages/elements` (web components). These packages are pure Solid.js — do not use React patterns here.
 - **Web Components** — `packages/elements` exports prescribe functionality as framework-agnostic custom elements, allowing external customers to embed them in any app regardless of framework (React, Vue, Angular, plain HTML, etc.).
 - **Apollo Client** for GraphQL state management and caching
 - **Nanostores** for lightweight shared state (`@nanostores/persistent` for persistence)
 - **Chakra UI v2** as the primary UI framework (clinical app)
-- **Tailwind CSS** used in components package and patient app
+- **Tailwind CSS** used in the components package and clinical app
 - **Auth0** (`@auth0/auth0-react`) for authentication
 - **GraphQL Code Generator** with client preset for type-safe operations — generated types live in `gql/` or `graphql/` directories. Queries are co-located in the component file by default using `graphql()` tagged template literals; extract to a shared file only when multiple components use the same query.
-- **Formik + Yup** for forms in the clinical app; **Felte + Zod** in the patient app. In `packages/elements`, forms use a custom `createFormStore` (Solid.js `createStore`) with **Superstruct** for validation — see `packages/elements/src/stores/form.ts`. In `packages/components`, prop validation uses a simple `validateProps` utility for required-prop checks. The team is consolidating on **Yup** and **Zod** for validation going forward — prefer these over Superstruct or ad-hoc validation for new code.
-- **Styling**: Clinical app uses both Chakra UI and Tailwind CSS — match the surrounding code. Patient app and `packages/components` use Tailwind only.
+- **Formik + Yup** for forms in the clinical app. In `packages/elements`, forms use a custom `createFormStore` (Solid.js `createStore`) with **Superstruct** for validation — see `packages/elements/src/stores/form.ts`. In `packages/components`, prop validation uses a simple `validateProps` utility for required-prop checks. The team is consolidating on **Yup** and **Zod** for validation going forward — prefer these over Superstruct or ad-hoc validation for new code.
+- **Styling**: Clinical app uses both Chakra UI and Tailwind CSS — match the surrounding code. `packages/components` uses Tailwind only.
 
 ### Environments
 
@@ -194,12 +181,11 @@ The platform has two backend API layers. The SDK (`packages/sdk`) maintains sepa
 
 The SDK exposes both clients (`apollo` for lambdas, `apolloClinical` for services) and uses different auth header patterns for each (`authorization` for lambdas, `x-photon-auth-token` for services).
 
-The team is actively consolidating all APIs to **services**. The patient API is already fully on services. New features should target the services API by sending a GraphQL request through `apolloClinical`. We no longer want to wrap requests in methods like we did with the lambdas API.
+The team is actively consolidating all APIs to **services**. New features should target the services API by sending a GraphQL request through `apolloClinical`. We no longer want to wrap requests in methods like we did with the lambdas API.
 
 ### Routing
 
 - **Clinical app** routes: `/patients`, `/prescriptions`, `/orders`, `/support`, `/settings/*`, `/login`, `/logout`
-- **Patient app** routes: `/review`, `/readyBy`, `/pharmacy`, `/status`, `/canceled`, `/info`
 
 ### Photon Elements (`packages/elements`)
 
@@ -276,7 +262,7 @@ declare global {
 
 ### Analytics
 
-The clinical and patient apps use **RudderStack** and **Mixpanel** for product analytics. The two systems serve different purposes and are set up differently per app.
+The clinical app uses **RudderStack** and **Mixpanel** for product analytics. The two systems serve different purposes.
 
 Host-app analytics SDKs stay host-app-only: they must not be initialized from `packages/elements`, which is published to npm, because a singleton inside the package would conflict with a customer's own instance of the same SDK.
 
@@ -297,26 +283,6 @@ Host-app analytics SDKs stay host-app-only: they must not be initialized from `p
 - For pre-auth tracking (e.g. self-signup), use `trackSelfSignupEvent()` from `src/configs/analytics.ts` which posts directly to the `/auth0/track-event` REST endpoint
 
 **Prescribe Workflow Analytics (Embed Events):** The prescribe workflow lives in Solid.js web components (`packages/elements`, `packages/components`) and cannot call RudderStack directly — see **Elements/Components** below for the event schema, dispatch mechanism, and listener.
-
-#### Patient App (`apps/patient`)
-
-**RudderStack:** Uses a singleton `patientAnalytics` instance exported from `src/configs/analytics.ts`.
-
-- `PatientAnalytics` class provides three methods:
-  - `page(category, name?, properties?)` — track page views
-  - `track(eventName, order, properties?)` — track events; automatically maps the `Order` object into rich context data (patient, org, pharmacy, fulfillments, medications, discount cards)
-  - `identify({ userId, address, orgId, orgName })` — identify user and group by org
-- For page tracking, use the `usePageAnalytics` hook (`src/hooks/usePageAnalytics.ts`):
-  ```tsx
-  usePageAnalytics({ pageName: "Patient's Ready By Time" });
-  ```
-  This calls `patientAnalytics.page()` once on mount with order context auto-included.
-- For event tracking, import the singleton directly:
-  ```tsx
-  import { patientAnalytics } from '../configs/analytics';
-  patientAnalytics.track('Pharmacy Selected', order, { pharmacyId });
-  ```
-- The `order` parameter is required for `track()` — it enriches every event with patient, org, pharmacy, and medication data via `mapOrderToContextData()`
 
 #### Elements/Components (`packages/elements`, `packages/components`)
 
@@ -397,7 +363,6 @@ The React clinical app listens for element events with `addEventListener` and ty
 | Project | Framework | Runner |
 |---------|-----------|--------|
 | Clinical app (`apps/app`) | Vitest + React Testing Library | `npx nx run app:test` |
-| Patient app (`apps/patient`) | Vitest + React Testing Library | `npx nx run patient:test` |
 | Components (`packages/components`) | Vitest + Solid Testing Library | `npx nx run components:test` |
 | Elements (`packages/elements`) | Vitest | `npx nx run elements:test` |
 | E2E (`apps/app/e2e`) | Playwright | `npx nx run app:e2e` |
@@ -406,24 +371,19 @@ The React clinical app listens for element events with `addEventListener` and ty
 
 **E2E tests** (`apps/app/e2e/`) — Playwright tests that run against a live dev server. Auth is handled via a setup project (`auth.setup.ts`) that logs in through the Auth0 UI and persists storage state to `e2e/.auth/user.json`. Specs then reuse that auth state. Config is in `apps/app/playwright.config.ts`; the base URL comes from `PLAYWRIGHT_BASE_URL` env var, and credentials from `PLAYWRIGHT_E2E_ACCOUNT_USERNAME`/`PLAYWRIGHT_E2E_ACCOUNT_PASSWORD`.
 
-**Page/integration tests** (`apps/patient/src/views/*.test.tsx`, `Navigation.test.tsx`) — render full page components with `createMemoryRouter` + `RouterProvider` and test user flows across route transitions. These mock the API layer (`vi.mock('../api')`), GraphQL client, analytics, and heavy child components, then assert on screen content and navigation behavior. They use test data generators from `src/test-utils/generators.ts` which provide factory functions like `generateOrder()`, `generatePatient()`, `generateFill()`, etc. with sensible defaults and `Partial<>` overrides.
-
-**Unit tests** (`apps/patient/src/utils/*.test.ts`, `packages/components/src/**/**.test.ts`) — pure function tests with no rendering. Test files sit alongside their source files. Examples: `formatters.test.ts`, `conversionFactors.test.ts`, `deliveryPromise.test.ts`.
+**Unit tests** (`packages/components/src/**/**.test.ts`) — pure function tests with no rendering. Test files sit alongside their source files.
 
 **Component tests** (`packages/components/src/**/*.test.tsx`) — Solid.js component tests using `@solidjs/testing-library`. Test individual UI components like `ComboBox`, `Input`, `PharmacySelect`, `PatientMedHistory`, and `DoseCalculator`.
-
-**Hook tests** (`apps/patient/src/hooks/*.test.tsx`) — test React hooks in isolation using `renderHook` patterns.
 
 ### Test Expectations
 
 All new utility functions, views, and components must include tests. Match the test type to the code:
 - New utility/helper functions → unit tests
-- New patient app views → page-level integration tests (with mocked API/analytics/router)
-- New clinical app views → React Testing Library tests with MSW for API mocking, following the same patterns as patient app tests. Also expand Playwright E2E coverage for critical user flows.
+- New clinical app views → React Testing Library tests with MSW for API mocking. Also expand Playwright E2E coverage for critical user flows.
 - New Solid.js components in `packages/components` → component tests with `@solidjs/testing-library`
 - New React hooks → hook tests with `renderHook`
 
-**Functionality spanning `apps/*` and `packages/*` must be covered by an E2E test.** From the perspective of `apps/app`/`apps/patient` code, everything in `packages/*` (elements, components, sdk, react) should be treated as a black box — the apps only see the public surface (custom element tags/attributes, CustomEvents, exported hooks/functions), not internal implementation. Unit/component tests within a package can mock across that boundary, but they cannot verify that the app and the package actually integrate correctly end-to-end (e.g. a Solid.js element dispatching a `CustomEvent` that the React app listens for, or a prop/attribute the app passes down being consumed correctly). Any change that touches both an app and a package it consumes (e.g. `apps/app` + `packages/elements`, or `packages/elements` + `packages/components`) needs Playwright E2E coverage (`apps/app/e2e/`) in addition to any unit/component tests, rather than relying on mocks to simulate the cross-package contract.
+**Functionality spanning `apps/*` and `packages/*` must be covered by an E2E test.** From the perspective of `apps/app` code, everything in `packages/*` (elements, components, sdk, react) should be treated as a black box — the apps only see the public surface (custom element tags/attributes, CustomEvents, exported hooks/functions), not internal implementation. Unit/component tests within a package can mock across that boundary, but they cannot verify that the app and the package actually integrate correctly end-to-end (e.g. a Solid.js element dispatching a `CustomEvent` that the React app listens for, or a prop/attribute the app passes down being consumed correctly). Any change that touches both an app and a package it consumes (e.g. `apps/app` + `packages/elements`, or `packages/elements` + `packages/components`) needs Playwright E2E coverage (`apps/app/e2e/`) in addition to any unit/component tests, rather than relying on mocks to simulate the cross-package contract.
 
 ### Test Conventions
 
@@ -434,9 +394,6 @@ All new utility functions, views, and components must include tests. Match the t
 - **Component vs. page-level tests**: When adding tests for a component, ask the engineer whether the component is complex enough to warrant isolated component tests, or if it can be implicitly covered by a page-level test that exercises it in context.
 - Test files use `.test.ts` or `.test.tsx` extension and live alongside source files
 - Test files are excluded from ESLint (configured in `.eslintrc.json` ignorePatterns)
-- Patient app has a shared `setupTests.ts` that globally mocks `react-ga4`, `./configs/analytics`, `@client/settings`, and polyfills `IntersectionObserver`
-- Patient app tests use `vi.mock()` to stub API modules, analytics, and heavy components before rendering
-- Test data generators (`apps/patient/src/test-utils/generators.ts`) use a factory pattern: `generateOrder({ state: 'ROUTING' })` creates a full order with defaults, overridden by the partial you pass in
 
 ## Code Conventions
 
@@ -450,8 +407,6 @@ All new utility functions, views, and components must include tests. Match the t
 ## Date Formatting
 
 Always use standardaized `formatDate*` utils — never format dates inline with `toLocaleDateString`, `toISOString`, `date-fns`, `dayjs`, or `Intl.DateTimeFormat`.
-
-NOTE: The code in `apps/app/patient` does not currently use formatting utils, and should not be taken as an example of standardized patterns.
 
 | Function | Use when |
 |----------|----------|
