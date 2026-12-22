@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Auth0Client } from '@auth0/auth0-spa-js';
 import { AuthManager, LoginLoopError, stripAuthParams } from './auth';
 
@@ -302,5 +302,46 @@ describe('login loop breaker', () => {
       .catch(() => {});
 
     expect(auth0.loginWithRedirect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('silent auth deadline', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('late failures cannot trigger a redirect or consent popup', async () => {
+    let fail!: (error: Error) => void;
+    const request = new Promise<string>((_, reject) => {
+      fail = reject;
+    });
+    const auth0 = makeAuth0Client({ getTokenSilently: vi.fn().mockReturnValue(request) });
+    const manager = new AuthManager({ authentication: auth0, silentAuthTimeoutMs: 8_000 });
+    const result = expect(manager.getAccessToken()).rejects.toMatchObject({
+      name: 'SessionTimeoutError'
+    });
+    await vi.advanceTimersByTimeAsync(8_000);
+    await result;
+    fail(new Error('Login required'));
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+    expect(auth0.getTokenWithPopup).not.toHaveBeenCalled();
+    expect(auth0.logout).not.toHaveBeenCalled();
+  });
+
+  test('bounds a stalled manual check and clears the timer on success', async () => {
+    const auth0 = makeAuth0Client({ checkSession: vi.fn().mockReturnValue(new Promise(() => {})) });
+    const manager = new AuthManager({ authentication: auth0, silentAuthTimeoutMs: 8_000 });
+    await expect(manager.getAccessToken()).resolves.toBe('a-token');
+    expect(vi.getTimerCount()).toBe(0);
+    const result = expect(manager.checkSession()).rejects.toMatchObject({
+      name: 'SessionTimeoutError'
+    });
+    await vi.advanceTimersByTimeAsync(8_000);
+    await result;
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
   });
 });

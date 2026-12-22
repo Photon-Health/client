@@ -1,5 +1,5 @@
 import { customElement } from 'solid-element';
-import { createEffect, createSignal } from 'solid-js';
+import { createEffect, createSignal, Show } from 'solid-js';
 import { Env, PhotonClient } from '@photonhealth/sdk';
 import {
   AnalyticsEventListener,
@@ -49,6 +49,7 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
 
   const sdk = new PhotonClient(
     {
+      silentAuthTimeoutMs: 8_000,
       env: props.env,
       domain: props.domain,
       audience: props.audience,
@@ -67,17 +68,32 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
   }
   const [store] = createSignal<PhotonClientStore>(client);
 
+  const [retryFailed, setRetryFailed] = createSignal(false);
+  const retryLogin = async () => {
+    setRetryFailed(false);
+    const { pathname, search, hash } = window.location;
+    try {
+      await client.authentication.login({
+        appState: { returnTo: props.redirectPath || pathname + search + hash }
+      });
+    } catch {
+      setRetryFailed(true);
+    }
+  };
+
   const handleRedirect = async () => {
     const successfulRedirect = await store()?.authentication.handleRedirect();
     // Only honor redirectPath when the exchange actually succeeds.
     if (successfulRedirect && props.redirectPath) window.location.replace(props.redirectPath);
   };
 
-  const checkSession = async () => {
-    await store()?.authentication.checkSession();
+  const checkSession = () => {
+    void client.authentication.checkSession();
     makeTimer(
       async () => {
-        await store()?.authentication.checkSession();
+        if (!client.authentication.state.error && !client.authentication.state.isLoading) {
+          await client.authentication.checkSession();
+        }
       },
       60000,
       setInterval
@@ -147,7 +163,23 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
               clientRef={ref}
               appAnalyticsProperties={props.appAnalyticsProperties}
             >
-              <slot />
+              <Show
+                when={!props.autoLogin || !client.authentication.state.error}
+                fallback={
+                  <div role="alert">
+                    <p>
+                      {retryFailed()
+                        ? 'Unable to start sign-in. Please try again.'
+                        : 'Photon couldn’t complete sign-in.'}
+                    </p>
+                    <button type="button" onClick={retryLogin}>
+                      Sign in to Photon
+                    </button>
+                  </div>
+                }
+              >
+                <slot />
+              </Show>
             </AnalyticsEventListener>
           </SDKProvider>
         </GoogleServiceProvider>

@@ -108,3 +108,27 @@ describe('a stale URL from a failed code exchange', () => {
     expect(auth0.handleRedirectCallback).toHaveBeenCalledTimes(1);
   });
 });
+
+test('a blocked login loop offers an explicit retry and preserves the return path', async () => {
+  window.history.replaceState(null, '', '/prescribe?view=active#orders');
+  window.sessionStorage.setItem('photon:login-redirect-at', String(Date.now()));
+  auth0.getTokenSilently.mockRejectedValue(new Error('Login required'));
+  try {
+    const view = renderPhotonClient({ id: 'test-client', autoLogin: true });
+    const retry = await view.findByRole('button', { name: 'Sign in to Photon' });
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+    auth0.loginWithRedirect.mockRejectedValueOnce(new Error('Offline'));
+    await view.user.click(retry);
+    await view.findByText('Unable to start sign-in. Please try again.');
+    await view.user.click(retry);
+    expect(auth0.loginWithRedirect).toHaveBeenCalledTimes(2);
+    expect(auth0.loginWithRedirect).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        appState: { returnTo: '/prescribe?view=active#orders' }
+      })
+    );
+    expect(auth0.logout).not.toHaveBeenCalled();
+  } finally {
+    window.sessionStorage.clear();
+  }
+});

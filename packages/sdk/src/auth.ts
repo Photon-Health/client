@@ -42,6 +42,13 @@ export function stripAuthParams(search: string): string {
   return remaining ? `?${remaining}` : '';
 }
 
+class SessionTimeoutError extends Error {
+  constructor() {
+    super('Photon sign-in timed out. Please sign in again.');
+    this.name = 'SessionTimeoutError';
+  }
+}
+
 /**
  * Thrown instead of redirecting when the previous login redirect, made moments
  * ago, came back without a usable session. Redirecting again would only repeat
@@ -146,6 +153,7 @@ if (typeof window !== 'undefined') {
  */
 export interface AuthManagerOptions {
   authentication: Auth0Client;
+  silentAuthTimeoutMs?: number;
   organization?: string;
   audience?: string;
   connection?: string;
@@ -185,6 +193,7 @@ export interface GetAccessTokenOptions {
  */
 export class AuthManager {
   private authentication: Auth0Client;
+  private readonly silentAuthTimeoutMs?: number;
 
   private organization?: string;
 
@@ -198,11 +207,13 @@ export class AuthManager {
    */
   constructor({
     authentication,
+    silentAuthTimeoutMs,
     organization,
     audience = 'https://api.photon.health',
     connection
   }: AuthManagerOptions) {
     this.authentication = authentication;
+    this.silentAuthTimeoutMs = silentAuthTimeoutMs;
     this.organization = organization;
     this.audience = audience;
     this.connection = connection;
@@ -292,6 +303,33 @@ export class AuthManager {
     );
   }
 
+  // Ask Auth0 to remove its hidden iframe on the same deadline. Keep
+  // interactive login and consent popups on their own timeouts.
+  private silentOptions(opts: GetTokenSilentlyOptions): GetTokenSilentlyOptions {
+    return this.silentAuthTimeoutMs
+      ? { ...opts, timeoutInSeconds: this.silentAuthTimeoutMs / 1000 }
+      : opts;
+  }
+
+  // Bound the Auth0 operation itself. Racing getAccessToken at the UI would
+  // still allow a late rejection to start a redirect behind the retry button.
+  private async waitForSilentAuth<T>(request: Promise<T>): Promise<T> {
+    const timeout = this.silentAuthTimeoutMs;
+    if (!timeout) return request;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        request,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new SessionTimeoutError()), timeout);
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   private _getAccessToken = async (
     { audience }: { audience?: string } = {
       audience: this.audience
@@ -306,8 +344,14 @@ export class AuthManager {
 
     let token;
     try {
-      token = await this.authentication.getTokenSilently(opts);
+      token = await this.waitForSilentAuth(
+        this.authentication.getTokenSilently(this.silentOptions(opts))
+      );
     } catch (e) {
+      if (e instanceof SessionTimeoutError) throw e;
+      if (this.silentAuthTimeoutMs && (e as { error?: string })?.error === 'timeout') {
+        throw new SessionTimeoutError();
+      }
       if ((e as Error).message.includes('Consent required')) {
         token = await this.authentication.getTokenWithPopup(opts);
       }
@@ -374,7 +418,7 @@ export class AuthManager {
       }
     };
 
-    return this.authentication.checkSession(opts);
+    return this.waitForSilentAuth(this.authentication.checkSession(this.silentOptions(opts)));
   }
 
   /**

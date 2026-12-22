@@ -87,7 +87,7 @@ describe('handleRedirect — failed code exchange', () => {
 
     await store.authentication.handleRedirect();
 
-    expect(sdk.authentication.isAuthenticated).toHaveBeenCalled();
+    expect(sdk.authentication.getUser).toHaveBeenCalled();
     expect(store.authentication.state.isAuthenticated).toBe(true);
   });
 
@@ -160,7 +160,7 @@ describe('handleRedirect — failed code exchange', () => {
 
     expect(store.authentication.state.error).toBe('User is not authorized');
     expect(store.authentication.state.isLoading).toBe(false);
-    expect(sdk.authentication.isAuthenticated).not.toHaveBeenCalled();
+    expect(sdk.authentication.getAccessToken).not.toHaveBeenCalled();
   });
 });
 
@@ -234,5 +234,57 @@ describe('checkSession — login loop', () => {
 
     expect(store.authentication.state.error).toBeUndefined();
     expect(store.authentication.state.isLoading).toBe(false);
+  });
+});
+
+describe('silent session restoration', () => {
+  test('renews once and reads identity and permissions after renewal', async () => {
+    const sdk = makeSdk();
+    sdk.organization = 'org_1';
+    sdk.authentication.getUser.mockResolvedValue({ sub: 'user', org_id: 'org_1' });
+    jwtDecodeMock.mockReturnValue({ permissions: ['read:patient'] });
+    const store = new PhotonClientStore(sdk, true);
+
+    await store.authentication.checkSession();
+
+    expect(sdk.authentication.checkSession).not.toHaveBeenCalled();
+    expect(sdk.authentication.isAuthenticated).not.toHaveBeenCalled();
+    expect(sdk.authentication.getAccessToken).toHaveBeenCalledTimes(1);
+    expect(sdk.authentication.getAccessToken).toHaveBeenCalledBefore(sdk.authentication.getUser);
+    expect(store.authentication.state).toMatchObject({
+      isLoading: false,
+      isAuthenticated: true,
+      isInOrg: true,
+      permissions: ['read:patient']
+    });
+  });
+
+  test('does not initiate login for a signed-out manual session', async () => {
+    const sdk = makeSdk({ getUser: vi.fn().mockResolvedValue(undefined) });
+    const store = new PhotonClientStore(sdk, false);
+    await store.authentication.checkSession();
+    expect(sdk.authentication.checkSession).toHaveBeenCalledTimes(1);
+    expect(sdk.authentication.getAccessToken).not.toHaveBeenCalled();
+    expect(store.authentication.state.isLoading).toBe(false);
+    expect(store.authentication.state.isAuthenticated).toBe(false);
+  });
+
+  test('discards stale permissions and identity after a timeout', async () => {
+    const sdk = makeSdk();
+    jwtDecodeMock.mockReturnValue({ permissions: ['read:patient'] });
+    const store = new PhotonClientStore(sdk, true);
+    await store.authentication.checkSession();
+    sdk.authentication.getAccessToken.mockRejectedValue(
+      Object.assign(new Error('Sign-in timed out'), { name: 'SessionTimeoutError' })
+    );
+    await store.authentication.checkSession();
+    expect(store.authentication.state).toMatchObject({
+      error: 'Sign-in timed out',
+      isLoading: false,
+      isAuthenticated: false,
+      isInOrg: false,
+      permissions: []
+    });
+    expect(store.authentication.state.user).toBeUndefined();
   });
 });

@@ -304,59 +304,44 @@ export class PhotonClientStore {
   }
 
   private async checkSession() {
+    const auth = this.sdk.authentication;
     try {
-      await this.sdk.authentication.checkSession();
-      const authenticated = await this.sdk.authentication.isAuthenticated();
-      this.setStore('authentication', {
-        ...this.store.authentication,
-        isAuthenticated: authenticated
-      });
-      const user = await this.sdk.authentication.getUser();
-
-      // @ts-ignore TODO: store will be updated soon, so this will change
-      const isUserLoggedIntoAnOrganization = !!user?.org_id;
-
+      // getAccessToken already renews the session. Both checkSession and
+      // isAuthenticated would run the same silent exchange again on failure.
+      // Manual login still needs Auth0's cookie-gated, non-redirecting check.
+      if (!this.autoLogin) await auth.checkSession();
+      const shouldGetToken = this.autoLogin || !!(await auth.getUser());
+      const token = shouldGetToken ? await auth.getAccessToken() : undefined;
+      // Renewal can change the cached identity. Read it after the exchange.
+      const user = token ? await auth.getUser() : undefined;
       let permissions: Permission[] = [];
-      let error = this.store.authentication.error;
-      if (this.autoLogin || authenticated) {
-        // getAccessToken is triggering the SSO screen to appear, so for auto-login=false, we don't want to call it
+      if (token && user) {
         try {
-          const token = await this.sdk.authentication.getAccessToken();
-          const decoded: {
-            permissions: Permission[];
-          } = jwtDecode(token);
-          permissions = decoded?.permissions || [];
-        } catch (err: any) {
-          permissions = [];
-          // The SDK refused to redirect again because the last login just came
-          // back without a session. Published with isLoading below, so autoLogin
-          // consumers see the error and don't start the loop themselves.
-          if (err?.name === 'LoginLoopError') {
-            error = err.message;
-          }
+          permissions = jwtDecode<{ permissions?: Permission[] }>(token).permissions ?? [];
+        } catch {
+          // A token without readable claims grants no permissions.
         }
       }
 
-      // @ts-ignore TODO store will be updated soon, so this will change
-      const selectedOrganizationId = this.sdk?.organization;
-      const isInOrg =
-        authenticated &&
-        !!selectedOrganizationId &&
-        isUserLoggedIntoAnOrganization &&
-        selectedOrganizationId === user.org_id;
-
       this.setStore('authentication', {
-        ...this.store.authentication,
-        user: user,
+        user,
+        isAuthenticated: !!user,
         isLoading: false,
-        isInOrg: isInOrg,
-        permissions: permissions || [],
-        error
+        isInOrg: !!this.sdk.organization && this.sdk.organization === user?.org_id,
+        permissions,
+        error: undefined
       });
-    } catch (_e) {
+    } catch (err) {
+      const needsLogin =
+        err instanceof Error &&
+        (err.name === 'LoginLoopError' || err.name === 'SessionTimeoutError');
       this.setStore('authentication', {
-        ...this.store.authentication,
-        isLoading: false
+        user: undefined,
+        isAuthenticated: false,
+        isInOrg: false,
+        permissions: [],
+        isLoading: false,
+        error: needsLogin ? err.message : undefined
       });
     }
   }

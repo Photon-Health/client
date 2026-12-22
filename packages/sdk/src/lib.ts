@@ -63,6 +63,8 @@ export interface PhotonClientOptions {
   connection?: string;
   uri?: string;
   developmentMode?: boolean;
+  /** Optional deadline for silent Auth0 requests, excluding interactive sign-in. */
+  silentAuthTimeoutMs?: number;
 }
 
 export class PhotonClient {
@@ -86,6 +88,7 @@ export class PhotonClient {
   public clinicalUrl?: string;
 
   private auth0Client: Auth0Client;
+  private readonly silentAuthTimeoutMs?: number;
 
   /**
    * Authentication functionality of the SDK
@@ -129,6 +132,7 @@ export class PhotonClient {
       audience,
       connection,
       uri,
+      silentAuthTimeoutMs,
       developmentMode = false
     }: PhotonClientOptions,
     elementsVersion?: string
@@ -157,10 +161,12 @@ export class PhotonClient {
         ...(connection ? { connection } : {})
       }
     };
+    this.silentAuthTimeoutMs = silentAuthTimeoutMs;
     this.auth0Client = new Auth0Client(params);
     this.organization = organization;
     this.authentication = new AuthManager({
       authentication: this.auth0Client,
+      silentAuthTimeoutMs: this.silentAuthTimeoutMs,
       organization: this.organization,
       audience: this.audience,
       ...(connection ? { connection } : {})
@@ -281,6 +287,7 @@ export class PhotonClient {
     this.organization = organizationId;
     this.authentication = new AuthManager({
       authentication: this.auth0Client,
+      silentAuthTimeoutMs: this.silentAuthTimeoutMs,
       organization: organizationId,
       audience: this.audience
     });
@@ -295,6 +302,7 @@ export class PhotonClient {
     this.organization = undefined;
     this.authentication = new AuthManager({
       authentication: this.auth0Client,
+      silentAuthTimeoutMs: this.silentAuthTimeoutMs,
       organization: undefined,
       audience: this.audience
     });

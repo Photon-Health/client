@@ -128,6 +128,7 @@
       }
     },
     "e2e": {
+      "dependsOn": ["elements:build"],
       "executor": "nx:run-commands",
       "options": {
         "cwd": "apps/app",
