@@ -116,6 +116,7 @@ test('a blocked login loop offers an explicit retry and preserves the return pat
   try {
     const view = renderPhotonClient({ id: 'test-client', autoLogin: true });
     const retry = await view.findByRole('button', { name: 'Sign in to Photon' });
+    expect(view.getByRole('alert')).toHaveTextContent(/allow cookies/i);
     expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
     auth0.loginWithRedirect.mockRejectedValueOnce(new Error('Offline'));
     await view.user.click(retry);
@@ -131,6 +132,16 @@ test('a blocked login loop offers an explicit retry and preserves the return pat
   } finally {
     window.sessionStorage.clear();
   }
+});
+
+test('an organization error tells the user why sign-in failed', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/prescribe?photon=true&error=access_denied&state=x&error_description=user%20is%20not%20part%20of%20the%20org_1'
+  );
+  const view = renderPhotonClient({ id: 'test-client', autoLogin: true });
+  expect(await view.findByRole('alert')).toHaveTextContent('User is not authorized');
 });
 
 describe('externalUserId', () => {
@@ -208,6 +219,25 @@ test('an automatic login that fails to start offers a manual sign-in', async () 
   }
 });
 
+test('background checks do not redirect while the manual sign-in is showing', async () => {
+  vi.useFakeTimers();
+  window.history.replaceState(null, '', '/prescribe');
+  window.sessionStorage.clear();
+  auth0.getTokenSilently.mockRejectedValue(new Error('Login required'));
+  auth0.loginWithRedirect.mockRejectedValue(new Error('Offline'));
+  try {
+    const view = renderPhotonClient({ id: 'test-client', autoLogin: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(view.getByRole('button', { name: 'Sign in to Photon' })).toBeInTheDocument();
+    auth0.loginWithRedirect.mockClear();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+    window.sessionStorage.clear();
+  }
+});
+
 describe('a silent sign-in that outlasts the deadline', () => {
   // Like Auth0: a cache-only read finds nothing until a token request succeeds.
   let cached: string | undefined;
@@ -235,7 +265,9 @@ describe('a silent sign-in that outlasts the deadline', () => {
 
   test('recovers without a click once the token arrives', async () => {
     const view = renderPhotonClient({ id: 'test-client', autoLogin: true });
-    await vi.advanceTimersByTimeAsync(8_000);
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(signInButton(view)).not.toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(signInButton(view)).toBeInTheDocument();
 
     cached = 'late-token';
@@ -253,7 +285,7 @@ describe('a silent sign-in that outlasts the deadline', () => {
 
     const hung = vi.fn(() => new Promise<string>(() => {}));
     requestToken = hung;
-    await vi.advanceTimersByTimeAsync(70_000);
+    await vi.advanceTimersByTimeAsync(80_000);
     expect(hung).toHaveBeenCalledTimes(1);
     expect(signInButton(view)).not.toBeInTheDocument();
     expect(view.container.querySelector('slot')).toBeInTheDocument();

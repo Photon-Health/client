@@ -239,6 +239,16 @@ describe('checkSession — login loop', () => {
 });
 
 describe('silent session restoration', () => {
+  test('keeps the actionable error when a failed exchange also has no session', async () => {
+    const sdk = makeSdk({ handleRedirect: vi.fn().mockRejectedValue(new Error('Invalid state')) });
+    sdk.authentication.getAccessToken.mockRejectedValue(
+      Object.assign(new Error('Allow cookies'), { name: 'LoginLoopError' })
+    );
+    const store = new PhotonClientStore(sdk, true);
+    await store.authentication.handleRedirect();
+    expect(store.authentication.state.error).toBe('Allow cookies');
+  });
+
   test('renews once and reads identity and permissions after renewal', async () => {
     const sdk = makeSdk();
     sdk.organization = 'org_1';
@@ -285,20 +295,25 @@ describe('silent session restoration', () => {
     });
   });
 
-  test('keeps a signed-in session through a background timeout', async () => {
-    const sdk = makeSdk();
-    jwtDecodeMock.mockReturnValue({ permissions: ['read:patient'] });
-    const store = new PhotonClientStore(sdk, true);
-    await store.authentication.checkSession();
-    sdk.authentication.getAccessToken.mockRejectedValue(timeout());
-    await store.authentication.checkSession();
-    expect(store.authentication.state).toMatchObject({
-      isAuthenticated: true,
-      permissions: ['read:patient'],
-      user: { sub: 'auth0|usr_1' }
-    });
-    expect(store.authentication.state.error).toBeUndefined();
-  });
+  test.each(['SessionTimeoutError', 'SessionUnreachableError'])(
+    'keeps a signed-in session through a background %s',
+    async (name) => {
+      const sdk = makeSdk();
+      jwtDecodeMock.mockReturnValue({ permissions: ['read:patient'] });
+      const store = new PhotonClientStore(sdk, true);
+      await store.authentication.checkSession();
+      sdk.authentication.getAccessToken.mockRejectedValue(
+        Object.assign(new Error('No answer'), { name })
+      );
+      await store.authentication.checkSession();
+      expect(store.authentication.state).toMatchObject({
+        isAuthenticated: true,
+        permissions: ['read:patient'],
+        user: { sub: 'auth0|usr_1' }
+      });
+      expect(store.authentication.state.error).toBeUndefined();
+    }
+  );
 
   test('discards identity and permissions when renewal is refused', async () => {
     const sdk = makeSdk();

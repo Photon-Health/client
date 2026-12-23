@@ -49,6 +49,13 @@ class SessionTimeoutError extends Error {
   }
 }
 
+class SessionUnreachableError extends Error {
+  constructor() {
+    super('Photon sign-in could not be reached. Check your connection, then try again.');
+    this.name = 'SessionUnreachableError';
+  }
+}
+
 /**
  * Thrown instead of redirecting when the previous login redirect, made moments
  * ago, came back without a usable session. Redirecting again would only repeat
@@ -355,6 +362,11 @@ export class AuthManager {
       if (e instanceof SessionTimeoutError) throw e;
       if (this.silentAuthTimeoutMs && (e as { error?: string })?.error === 'timeout') {
         throw new SessionTimeoutError();
+      }
+      // fetch rejects with a TypeError only when the request got no answer. That
+      // says nothing about the session, and a redirect would fail the same way.
+      if (this.silentAuthTimeoutMs && e instanceof TypeError) {
+        throw new SessionUnreachableError();
       }
       if ((e as Error).message.includes('Consent required')) {
         token = await this.authentication.getTokenWithPopup(opts);

@@ -136,6 +136,7 @@
       }
     },
     "e2e:ui": {
+      "dependsOn": ["elements:build"],
       "executor": "nx:run-commands",
       "options": {
         "cwd": "apps/app",
@@ -143,6 +144,7 @@
       }
     },
     "e2e:ci": {
+      "dependsOn": ["elements:build"],
       "executor": "nx:run-commands",
       "options": {
         "cwd": "apps/app",

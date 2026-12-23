@@ -346,6 +346,30 @@ describe('silent auth deadline', () => {
   });
 });
 
+describe('a token request that never reaches Auth0', () => {
+  const offline = () =>
+    makeAuth0Client({
+      getTokenSilently: vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    });
+
+  test('is reported instead of redirecting to login', async () => {
+    const auth0 = offline();
+    const manager = new AuthManager({ authentication: auth0, silentAuthTimeoutMs: 8_000 });
+    await expect(manager.getAccessToken()).rejects.toMatchObject({
+      name: 'SessionUnreachableError'
+    });
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+  });
+
+  test('still redirects for SDK consumers that set no deadline', async () => {
+    window.sessionStorage.clear();
+    const auth0 = offline();
+    await expect(makeManager(auth0).getAccessToken()).rejects.toThrow();
+    expect(auth0.loginWithRedirect).toHaveBeenCalledTimes(1);
+    window.sessionStorage.clear();
+  });
+});
+
 describe('getCachedAccessToken', () => {
   test('reads only the cache and never starts a login', async () => {
     const auth0 = makeAuth0Client({ getTokenSilently: vi.fn().mockResolvedValue(undefined) });

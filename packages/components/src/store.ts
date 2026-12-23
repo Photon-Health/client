@@ -145,7 +145,8 @@ export class PhotonClientStore {
   };
 
   public autoLogin: boolean;
-  private sessionTimedOut = false;
+  /** The last check got no answer, so the session may still be good. */
+  private sessionUnconfirmed = false;
 
   public constructor(sdk: PhotonClient, autoLogin = false) {
     this.sdk = sdk;
@@ -260,7 +261,9 @@ export class PhotonClientStore {
             if (!this.store.authentication.isAuthenticated) {
               this.setStore('authentication', {
                 ...this.store.authentication,
-                error: err?.message ?? 'Unable to complete sign in',
+                // The session check's own error says what to do about it.
+                error:
+                  this.store.authentication.error ?? err?.message ?? 'Unable to complete sign in',
                 isLoading: false
               });
             }
@@ -307,13 +310,13 @@ export class PhotonClientStore {
   }
 
   /**
-   * After a timeout, picks up a token that arrived late or from another tab.
+   * After a check that got no answer, picks up a token that arrived late or from another tab.
    * Reads only the cache, so it can't restart sign-in behind the retry button.
    */
   private async recoverSession() {
-    if (!this.sessionTimedOut) return;
+    if (!this.sessionUnconfirmed) return;
     const token = await this.sdk.authentication.getCachedAccessToken();
-    if (token && this.sessionTimedOut) await this.checkSession();
+    if (token && this.sessionUnconfirmed) await this.checkSession();
   }
 
   private async checkSession() {
@@ -344,14 +347,16 @@ export class PhotonClientStore {
         permissions,
         error: undefined
       });
-      this.sessionTimedOut = false;
+      this.sessionUnconfirmed = false;
     } catch (err) {
-      const timedOut = err instanceof Error && err.name === 'SessionTimeoutError';
-      // Slow is not signed out. Keep the user's work on screen; the next
-      // background check tries again.
-      if (timedOut && this.store.authentication.isAuthenticated) return;
-      this.sessionTimedOut = timedOut;
-      const needsLogin = err instanceof Error && (err.name === 'LoginLoopError' || timedOut);
+      const unconfirmed =
+        err instanceof Error &&
+        (err.name === 'SessionTimeoutError' || err.name === 'SessionUnreachableError');
+      // Slow or offline is not signed out. Keep the user's work on screen; the
+      // next background check tries again.
+      if (unconfirmed && this.store.authentication.isAuthenticated) return;
+      this.sessionUnconfirmed = unconfirmed;
+      const needsLogin = err instanceof Error && (err.name === 'LoginLoopError' || unconfirmed);
       this.setStore('authentication', {
         user: undefined,
         isAuthenticated: false,

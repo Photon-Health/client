@@ -49,7 +49,7 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
 
   const sdk = new PhotonClient(
     {
-      silentAuthTimeoutMs: 8_000,
+      silentAuthTimeoutMs: 15_000,
       env: props.env,
       domain: props.domain,
       audience: props.audience,
@@ -110,9 +110,10 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
     void client.authentication.checkSession();
     makeTimer(
       async () => {
-        if (!client.authentication.state.error && !client.authentication.state.isLoading) {
-          await client.authentication.checkSession();
-        }
+        const { error, isLoading } = client.authentication.state;
+        // A check can redirect, so don't run one behind the sign-in button.
+        if (error || isLoading || needsManualLogin()) return;
+        await client.authentication.checkSession();
       },
       60000,
       setInterval
@@ -120,7 +121,7 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
   };
 
   // Sign-in can still finish after we stop waiting for it. Does nothing unless
-  // the last check timed out.
+  // the last check got no answer.
   makeTimer(() => void client.authentication.recoverSession(), 5000, setInterval);
 
   createEffect(() => {
@@ -185,10 +186,11 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
                 when={!needsManualLogin()}
                 fallback={
                   <div role="alert">
+                    <p>Photon couldn’t complete sign-in.</p>
                     <p>
                       {retryFailed()
                         ? 'Unable to start sign-in. Please try again.'
-                        : 'Photon couldn’t complete sign-in.'}
+                        : client.authentication.state.error}
                     </p>
                     <button type="button" onClick={retryLogin}>
                       Sign in to Photon
