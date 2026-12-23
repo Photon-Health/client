@@ -55,16 +55,7 @@ const Component = (props: { autoLogin: boolean; hideLoader: boolean; redirectPat
       <Show when={client && authenticated()}>
         <slot />
       </Show>
-      <Show
-        when={
-          client &&
-          !authenticated() &&
-          !isLoading() &&
-          (!props.autoLogin || client.authentication.state.error) &&
-          // photon-client is already showing its own sign-in button.
-          !(client.autoLogin && client.authentication.state.error)
-        }
-      >
+      <Show when={client && !authenticated() && !isLoading() && !props.autoLogin}>
         <photon-login redirect-path={props.redirectPath} />
       </Show>
       <Show when={client && isLoading() && !props.hideLoader}>

@@ -30,8 +30,6 @@ function makeSdk(overrides: SdkOverrides = {}) {
       isAuthenticated: overrides.isAuthenticated ?? vi.fn().mockResolvedValue(true),
       getUser: overrides.getUser ?? vi.fn().mockResolvedValue({ sub: 'auth0|usr_1' }),
       getAccessToken: vi.fn().mockResolvedValue('a-token'),
-      getCachedAccessToken: vi.fn().mockResolvedValue(undefined),
-      renewAccessTokenSilently: vi.fn().mockResolvedValue('a-token'),
       login: vi.fn().mockResolvedValue(undefined),
       logout: vi.fn().mockResolvedValue(undefined)
     }
@@ -89,7 +87,7 @@ describe('handleRedirect — failed code exchange', () => {
 
     await store.authentication.handleRedirect();
 
-    expect(sdk.authentication.getUser).toHaveBeenCalled();
+    expect(sdk.authentication.getAccessToken).toHaveBeenCalled();
     expect(store.authentication.state.isAuthenticated).toBe(true);
   });
 
@@ -162,7 +160,7 @@ describe('handleRedirect — failed code exchange', () => {
 
     expect(store.authentication.state.error).toBe('User is not authorized');
     expect(store.authentication.state.isLoading).toBe(false);
-    expect(sdk.authentication.getAccessToken).not.toHaveBeenCalled();
+    expect(sdk.authentication.isAuthenticated).not.toHaveBeenCalled();
   });
 });
 
@@ -239,18 +237,8 @@ describe('checkSession — login loop', () => {
   });
 });
 
-describe('silent session restoration', () => {
-  test('keeps the actionable error when a failed exchange also has no session', async () => {
-    const sdk = makeSdk({ handleRedirect: vi.fn().mockRejectedValue(new Error('Invalid state')) });
-    sdk.authentication.getAccessToken.mockRejectedValue(
-      Object.assign(new Error('Allow cookies'), { name: 'LoginLoopError' })
-    );
-    const store = new PhotonClientStore(sdk, true);
-    await store.authentication.handleRedirect();
-    expect(store.authentication.state.error).toBe('Allow cookies');
-  });
-
-  test('renews once and reads identity and permissions after renewal', async () => {
+describe('checkSession — silent sign-in', () => {
+  test('with autoLogin, renews once and reads the user afterwards', async () => {
     const sdk = makeSdk();
     sdk.organization = 'org_1';
     sdk.authentication.getUser.mockResolvedValue({ sub: 'user', org_id: 'org_1' });
@@ -259,6 +247,7 @@ describe('silent session restoration', () => {
 
     await store.authentication.checkSession();
 
+    // Each of these would wait for the same hidden iframe again.
     expect(sdk.authentication.checkSession).not.toHaveBeenCalled();
     expect(sdk.authentication.isAuthenticated).not.toHaveBeenCalled();
     expect(sdk.authentication.getAccessToken).toHaveBeenCalledTimes(1);
@@ -271,130 +260,25 @@ describe('silent session restoration', () => {
     });
   });
 
-  test('does not initiate login for a signed-out manual session', async () => {
-    const sdk = makeSdk({ getUser: vi.fn().mockResolvedValue(undefined) });
+  test('without autoLogin, a signed-out user is not sent to login', async () => {
+    const sdk = makeSdk({ isAuthenticated: vi.fn().mockResolvedValue(false) });
     const store = new PhotonClientStore(sdk, false);
+
     await store.authentication.checkSession();
-    expect(sdk.authentication.checkSession).toHaveBeenCalledTimes(1);
+
     expect(sdk.authentication.getAccessToken).not.toHaveBeenCalled();
-    expect(store.authentication.state.isLoading).toBe(false);
-    expect(store.authentication.state.isAuthenticated).toBe(false);
+    expect(store.authentication.state).toMatchObject({ isLoading: false, isAuthenticated: false });
   });
 
-  const timeout = () =>
-    Object.assign(new Error('Sign-in timed out'), { name: 'SessionTimeoutError' });
-
-  test('surfaces a timeout when nobody is signed in yet', async () => {
-    const sdk = makeSdk();
-    sdk.authentication.getAccessToken.mockRejectedValue(timeout());
+  test('a failed exchange keeps the error that says what to do about it', async () => {
+    const sdk = makeSdk({ handleRedirect: vi.fn().mockRejectedValue(new Error('Invalid state')) });
+    sdk.authentication.getAccessToken.mockRejectedValue(
+      Object.assign(new Error('Allow cookies'), { name: 'LoginLoopError' })
+    );
     const store = new PhotonClientStore(sdk, true);
-    await store.authentication.checkSession();
-    expect(store.authentication.state).toMatchObject({
-      error: 'Sign-in timed out',
-      isLoading: false,
-      isAuthenticated: false
-    });
-  });
 
-  test.each(['SessionTimeoutError', 'SessionUnreachableError'])(
-    'keeps a signed-in session through a background %s',
-    async (name) => {
-      const sdk = makeSdk();
-      jwtDecodeMock.mockReturnValue({ permissions: ['read:patient'] });
-      const store = new PhotonClientStore(sdk, true);
-      await store.authentication.checkSession();
-      sdk.authentication.getAccessToken.mockRejectedValue(
-        Object.assign(new Error('No answer'), { name })
-      );
-      await store.authentication.checkSession();
-      expect(store.authentication.state).toMatchObject({
-        isAuthenticated: true,
-        permissions: ['read:patient'],
-        user: { sub: 'auth0|usr_1' }
-      });
-      expect(store.authentication.state.error).toBeUndefined();
-    }
-  );
+    await store.authentication.handleRedirect();
 
-  test('discards identity and permissions when renewal is refused', async () => {
-    const sdk = makeSdk();
-    jwtDecodeMock.mockReturnValue({ permissions: ['read:patient'] });
-    const store = new PhotonClientStore(sdk, true);
-    await store.authentication.checkSession();
-    sdk.authentication.getAccessToken.mockRejectedValue(new Error('Login required'));
-    await store.authentication.checkSession();
-    expect(store.authentication.state).toMatchObject({ isAuthenticated: false, permissions: [] });
-    expect(store.authentication.state.user).toBeUndefined();
-  });
-
-  test('recovers from a timeout only once a token is cached', async () => {
-    const sdk = makeSdk();
-    sdk.authentication.getAccessToken.mockRejectedValueOnce(timeout());
-    const store = new PhotonClientStore(sdk, true);
-    await store.authentication.checkSession();
-
-    await store.authentication.recoverSession();
-    expect(store.authentication.state.error).toBe('Sign-in timed out');
-    expect(sdk.authentication.getAccessToken).toHaveBeenCalledTimes(1);
-
-    sdk.authentication.getCachedAccessToken.mockResolvedValue('late-token');
-    await store.authentication.recoverSession();
-    expect(store.authentication.state.error).toBeUndefined();
-    expect(store.authentication.state.isAuthenticated).toBe(true);
-  });
-
-  const unreachable = () =>
-    Object.assign(new Error('Could not be reached'), { name: 'SessionUnreachableError' });
-
-  test.each([true, false])('renews once Auth0 is reachable (autoLogin %s)', async (autoLogin) => {
-    const sdk = makeSdk();
-    sdk.authentication.getAccessToken.mockRejectedValueOnce(unreachable());
-    const store = new PhotonClientStore(sdk, autoLogin);
-    await store.authentication.checkSession();
-    expect(store.authentication.state.isAuthenticated).toBe(false);
-
-    await store.authentication.recoverSession();
-    expect(store.authentication.state.isAuthenticated).toBe(true);
-    expect(store.authentication.state.error).toBeUndefined();
-  });
-
-  test('waits longer between renewals while Auth0 stays unreachable', async () => {
-    vi.useFakeTimers();
-    try {
-      const sdk = makeSdk();
-      sdk.authentication.getAccessToken.mockRejectedValue(unreachable());
-      sdk.authentication.renewAccessTokenSilently.mockRejectedValue(unreachable());
-      const store = new PhotonClientStore(sdk, true);
-      await store.authentication.checkSession();
-      for (let second = 0; second < 60; second += 5) {
-        await store.authentication.recoverSession();
-        vi.advanceTimersByTime(5_000);
-      }
-      // At 0, 10 and 30 seconds; the next would be at 70.
-      expect(sdk.authentication.renewAccessTokenSilently).toHaveBeenCalledTimes(3);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  test('stops renewing once Auth0 refuses, and leaves login to the user', async () => {
-    const sdk = makeSdk();
-    sdk.authentication.getAccessToken.mockRejectedValue(unreachable());
-    sdk.authentication.renewAccessTokenSilently.mockRejectedValue(new Error('Login required'));
-    const store = new PhotonClientStore(sdk, true);
-    await store.authentication.checkSession();
-    await store.authentication.recoverSession();
-    await store.authentication.recoverSession();
-    expect(store.authentication.state.error).toMatch(/sign in again/i);
-    expect(sdk.authentication.renewAccessTokenSilently).toHaveBeenCalledTimes(1);
-    expect(sdk.authentication.login).not.toHaveBeenCalled();
-  });
-
-  test('does not look for a late token unless sign-in timed out', async () => {
-    const sdk = makeSdk();
-    const store = new PhotonClientStore(sdk, true);
-    await store.authentication.checkSession();
-    await store.authentication.recoverSession();
-    expect(sdk.authentication.getCachedAccessToken).not.toHaveBeenCalled();
+    expect(store.authentication.state.error).toBe('Allow cookies');
   });
 });

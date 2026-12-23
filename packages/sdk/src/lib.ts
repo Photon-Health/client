@@ -7,7 +7,7 @@ import {
   OnQueryUpdated
 } from '@apollo/client';
 import { setContext } from '@apollo/client/link/context/index.js';
-import { AuthManager, SessionTimeoutError, SessionUnreachableError } from './auth';
+import { AuthManager } from './auth';
 import { ClinicalQueryManager } from './clinical';
 import { ManagementQueryManager } from './management';
 import {
@@ -63,8 +63,8 @@ export interface PhotonClientOptions {
   connection?: string;
   uri?: string;
   developmentMode?: boolean;
-  /** Optional deadline for silent Auth0 requests, excluding interactive sign-in. */
-  silentAuthTimeoutMs?: number;
+  /** How long to wait for Auth0's hidden iframe before redirecting to login. Auth0 defaults to 60. */
+  silentAuthTimeoutInSeconds?: number;
 }
 
 export class PhotonClient {
@@ -88,7 +88,6 @@ export class PhotonClient {
   public clinicalUrl?: string;
 
   private auth0Client: Auth0Client;
-  private readonly silentAuthTimeoutMs?: number;
 
   /**
    * Authentication functionality of the SDK
@@ -132,7 +131,7 @@ export class PhotonClient {
       audience,
       connection,
       uri,
-      silentAuthTimeoutMs,
+      silentAuthTimeoutInSeconds,
       developmentMode = false
     }: PhotonClientOptions,
     elementsVersion?: string
@@ -155,21 +154,19 @@ export class PhotonClient {
       cacheLocation: 'localstorage',
       useRefreshTokens: true,
       useRefreshTokensFallback: true,
-      // Limits the hidden iframe only. A per-call timeoutInSeconds would also
-      // stretch each token request to the deadline, leaving no time for a retry.
-      ...(silentAuthTimeoutMs ? { authorizeTimeoutInSeconds: silentAuthTimeoutMs / 1000 } : {}),
+      ...(silentAuthTimeoutInSeconds
+        ? { authorizeTimeoutInSeconds: silentAuthTimeoutInSeconds }
+        : {}),
       authorizationParams: {
         redirect_uri: redirectURI,
         audience: this.audience,
         ...(connection ? { connection } : {})
       }
     };
-    this.silentAuthTimeoutMs = silentAuthTimeoutMs;
     this.auth0Client = new Auth0Client(params);
     this.organization = organization;
     this.authentication = new AuthManager({
       authentication: this.auth0Client,
-      silentAuthTimeoutMs: this.silentAuthTimeoutMs,
       organization: this.organization,
       audience: this.audience,
       ...(connection ? { connection } : {})
@@ -191,13 +188,8 @@ export class PhotonClient {
       link: setContext(async (_, { headers: baseHeaders, ...rest }) => {
         let token: string | undefined;
         try {
-          token = await this.authentication.getAccessToken({ waitPastDeadline: true });
-        } catch (error) {
-          // No answer from Auth0. The API would reject this without a token, and
-          // the user would see "unauthorized" for what is a connection problem.
-          if (error instanceof SessionTimeoutError || error instanceof SessionUnreachableError) {
-            throw error;
-          }
+          token = await this.authentication.getAccessToken();
+        } catch {
           // Session expired or auth unavailable — proceed without token
           // so the request gets a proper 401 from the API
         }
@@ -276,7 +268,7 @@ export class PhotonClient {
     const getToken = async () => {
       let token: string | undefined;
       try {
-        token = await this.authentication.getAccessToken({ waitPastDeadline: true });
+        token = await this.authentication.getAccessToken();
       } catch {
         // Session expired or auth unavailable — proceed without token
         // so the request gets a proper 401 from the API
@@ -295,7 +287,6 @@ export class PhotonClient {
     this.organization = organizationId;
     this.authentication = new AuthManager({
       authentication: this.auth0Client,
-      silentAuthTimeoutMs: this.silentAuthTimeoutMs,
       organization: organizationId,
       audience: this.audience
     });
@@ -310,7 +301,6 @@ export class PhotonClient {
     this.organization = undefined;
     this.authentication = new AuthManager({
       authentication: this.auth0Client,
-      silentAuthTimeoutMs: this.silentAuthTimeoutMs,
       organization: undefined,
       audience: this.audience
     });

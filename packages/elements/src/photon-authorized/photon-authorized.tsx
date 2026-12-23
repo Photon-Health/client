@@ -69,13 +69,10 @@ export const PhotonAuthorized = (p: { children: JSXElement; permissions?: Permis
                 If using auto login, we expect that this will only momentarily be visible
                 Either it'll kick out to an auth page, or it'll do the background OAuth dance
                 In either case, a spinner is the correct design
-                After an error nothing is loading: photon-client shows a sign-in button instead
               */}
-              <Show when={!client?.authentication.state.error}>
-                <div class="w-full flex justify-center">
-                  <Spinner color="green" />
-                </div>
-              </Show>
+              <div class="w-full flex justify-center">
+                <Spinner color="green" />
+              </div>
             </Show>
           </Show>
         }

@@ -39,13 +39,6 @@ const defaultOnRedirectCallback = (appState?: any): void => {
   }
 };
 
-const MAX_RENEWAL_DELAY_MS = 60_000;
-
-/** Auth0 gave no answer, so the session may still be good. */
-const isUnconfirmed = (err: unknown): err is Error =>
-  err instanceof Error &&
-  (err.name === 'SessionTimeoutError' || err.name === 'SessionUnreachableError');
-
 const CATALOG_TREATMENTS_FIELDS = gql`
   fragment CatalogTreatmentsFieldsComponentFragment on Catalog {
     treatments {
@@ -89,9 +82,8 @@ export class PhotonClientStore {
     /** Resolves to whether the authorization code exchange actually succeeded. */
     handleRedirect: (url?: string) => Promise<boolean>;
     checkSession: () => Promise<void>;
-    recoverSession: () => Promise<void>;
     login: (args?: object) => Promise<void>;
-    logout: () => Promise<void>;
+    logout: () => void;
   };
   public getSDK: () => PhotonClient;
   public clinical: {
@@ -152,10 +144,6 @@ export class PhotonClientStore {
   };
 
   public autoLogin: boolean;
-  /** The last check got no answer, so the session may still be good. */
-  private sessionUnconfirmed = false;
-  /** Set while Auth0 can't be reached at all: when to try again, and the wait after that. */
-  private renewal?: { at: number; delay: number };
 
   public constructor(sdk: PhotonClient, autoLogin = false) {
     this.sdk = sdk;
@@ -281,7 +269,6 @@ export class PhotonClientStore {
         }
       },
       checkSession: this.checkSession.bind(this),
-      recoverSession: this.recoverSession.bind(this),
       login: this.login.bind(this),
       logout: this.logout.bind(this)
     };
@@ -318,87 +305,51 @@ export class PhotonClientStore {
     return this.sdk;
   }
 
-  /**
-   * After a check that got no answer, picks up a token that arrived late or from another tab.
-   * If Auth0 couldn't be reached, also renews, less and less often. Neither can redirect
-   * behind the retry button.
-   */
-  private async recoverSession() {
-    if (!this.sessionUnconfirmed) return;
-    const auth = this.sdk.authentication;
-    const { renewal } = this;
-    let token: string | undefined;
-    if (renewal && Date.now() >= renewal.at) {
-      const delay = Math.min(renewal.delay * 2, MAX_RENEWAL_DELAY_MS);
-      // Set before the request, so the next call doesn't start another one.
-      this.renewal = { at: Date.now() + delay, delay };
-      try {
-        token = await auth.renewAccessTokenSilently();
-      } catch (err) {
-        if (isUnconfirmed(err) || !this.sessionUnconfirmed) return;
-        // Auth0 answered, but not with a token. Only a new sign-in will help.
-        this.sessionUnconfirmed = false;
-        this.renewal = undefined;
-        this.setStore('authentication', {
-          // Without autoLogin there is no retry button, only the signed-out state.
-          error: this.autoLogin
-            ? 'Photon couldn’t confirm your session. Please sign in again.'
-            : undefined
-        });
-        return;
-      }
-    } else {
-      token = await auth.getCachedAccessToken();
-    }
-    if (token && this.sessionUnconfirmed) await this.checkSession();
-  }
-
   private async checkSession() {
-    const auth = this.sdk.authentication;
     try {
-      // getAccessToken already renews the session. Both checkSession and
-      // isAuthenticated would run the same silent exchange again on failure.
-      // Manual login still needs Auth0's cookie-gated, non-redirecting check.
-      if (!this.autoLogin) await auth.checkSession();
-      const shouldGetToken = this.autoLogin || !!(await auth.getUser());
-      const token = shouldGetToken ? await auth.getAccessToken() : undefined;
-      // Renewal can change the cached identity. Read it after the exchange.
-      const user = token ? await auth.getUser() : undefined;
+      // With autoLogin, getAccessToken below renews the session itself. Checking
+      // first would wait for the same silent sign-in up to three times.
+      const authenticated = this.autoLogin || (await this.sdk.authentication.isAuthenticated());
+
       let permissions: Permission[] = [];
-      if (token && user) {
+      let error: string | undefined;
+      if (authenticated) {
+        // getAccessToken is triggering the SSO screen to appear, so for auto-login=false, we don't want to call it
         try {
-          permissions = jwtDecode<{ permissions?: Permission[] }>(token).permissions ?? [];
-        } catch {
-          // A token without readable claims grants no permissions.
+          const token = await this.sdk.authentication.getAccessToken();
+          const decoded: {
+            permissions: Permission[];
+          } = jwtDecode(token);
+          permissions = decoded?.permissions || [];
+        } catch (err: any) {
+          permissions = [];
+          // The SDK refused to redirect again because the last login just came
+          // back without a session. Published with isLoading below, so autoLogin
+          // consumers see the error and don't start the loop themselves.
+          if (err?.name === 'LoginLoopError') {
+            error = err.message;
+          }
         }
       }
 
+      // Renewal can change the user, so read it afterwards.
+      const user = authenticated ? await this.sdk.authentication.getUser() : undefined;
+      const isInOrg = !!this.sdk.organization && this.sdk.organization === user?.org_id;
+
       this.setStore('authentication', {
-        user,
-        isAuthenticated: !!user,
+        ...this.store.authentication,
+        user: user,
+        // A cached user is no use if signing in just failed.
+        isAuthenticated: !!user && !error,
         isLoading: false,
-        isInOrg: !!this.sdk.organization && this.sdk.organization === user?.org_id,
-        permissions,
-        error: undefined
+        isInOrg: isInOrg,
+        permissions: permissions || [],
+        error
       });
-      this.sessionUnconfirmed = false;
-      this.renewal = undefined;
-    } catch (err) {
-      const unconfirmed = isUnconfirmed(err);
-      // Slow or offline is not signed out. Keep the user's work on screen; the
-      // next background check tries again.
-      if (unconfirmed && this.store.authentication.isAuthenticated) return;
-      this.sessionUnconfirmed = unconfirmed;
-      const unreachable = unconfirmed && err.name === 'SessionUnreachableError';
-      this.renewal = unreachable ? this.renewal ?? { at: 0, delay: 5_000 } : undefined;
-      const needsLogin = err instanceof Error && (err.name === 'LoginLoopError' || unconfirmed);
+    } catch (_e) {
       this.setStore('authentication', {
-        user: undefined,
-        isAuthenticated: false,
-        isInOrg: false,
-        permissions: [],
-        isLoading: false,
-        error: needsLogin ? err.message : undefined
+        ...this.store.authentication,
+        isLoading: false
       });
     }
   }
