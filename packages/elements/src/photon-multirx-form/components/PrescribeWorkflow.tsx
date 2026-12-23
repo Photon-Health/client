@@ -166,7 +166,24 @@ export function PrescribeWorkflow(props: PrescribeProps) {
   });
   const [isScreeningAlertWarningOpen, setIsScreeningAlertWarningOpen] = createSignal(false);
 
-  onMount(async () => {
+  const checkNeedsSupervisor = async () => {
+    try {
+      const {
+        data: { me }
+      } = await client.sdk.apolloClinical.query({
+        query: MeUserQuery
+      });
+      const needsSupervisorResult = calculateNeedsSupervisor({
+        credentials: me.credentials || undefined,
+        state: me.address?.state || undefined
+      });
+      setNeedsSupervisor(needsSupervisorResult);
+    } catch (error) {
+      console.error('[PrescribeWorkflow]: Failed to check for a required supervisor.', error);
+    }
+  };
+
+  onMount(() => {
     if (props.address) {
       // if manually overriding address, update the store on mount
       props.formActions.updateFormValue({
@@ -183,16 +200,13 @@ export function PrescribeWorkflow(props: PrescribeProps) {
       pharmacySelectionContext.setUpdatePreferredPharmacy(false);
     });
 
-    const {
-      data: { me }
-    } = await client.sdk.apolloClinical.query({
-      query: MeUserQuery
-    });
-    const needsSupervisorResult = calculateNeedsSupervisor({
-      credentials: me.credentials || undefined,
-      state: me.address?.state || undefined
-    });
-    setNeedsSupervisor(needsSupervisorResult);
+    checkNeedsSupervisor();
+  });
+
+  // The check on mount fails if sign-in does. Sign-in can still finish later
+  // without a page load, so check again; Apollo reuses an answer it already has.
+  createEffect(() => {
+    if (authenticated()) checkNeedsSupervisor();
   });
 
   createEffect(() => {

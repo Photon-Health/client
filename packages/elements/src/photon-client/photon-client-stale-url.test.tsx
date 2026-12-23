@@ -117,6 +117,8 @@ test('a blocked login loop offers an explicit retry and preserves the return pat
     const view = renderPhotonClient({ id: 'test-client', autoLogin: true });
     const retry = await view.findByRole('button', { name: 'Sign in to Photon' });
     expect(view.getByRole('alert')).toHaveTextContent(/allow cookies/i);
+    // The host page's own content lives in the slot and must stay visible.
+    expect(view.container.querySelector('slot')).toBeInTheDocument();
     expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
     auth0.loginWithRedirect.mockRejectedValueOnce(new Error('Offline'));
     await view.user.click(retry);

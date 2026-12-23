@@ -346,6 +346,53 @@ describe('silent auth deadline', () => {
   });
 });
 
+describe('getAccessToken with waitPastDeadline', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('waits past the deadline for a slow token', async () => {
+    const slow = new Promise<string>((resolve) => setTimeout(() => resolve('late-token'), 12_000));
+    const auth0 = makeAuth0Client({ getTokenSilently: vi.fn().mockReturnValue(slow) });
+    const manager = new AuthManager({ authentication: auth0, silentAuthTimeoutMs: 8_000 });
+    const result = expect(manager.getAccessToken({ waitPastDeadline: true })).resolves.toBe(
+      'late-token'
+    );
+    await vi.advanceTimersByTimeAsync(12_000);
+    await result;
+  });
+
+  test('a late refusal fails the request without a redirect or popup', async () => {
+    const refused = new Promise<string>((_, reject) =>
+      setTimeout(() => reject(new Error('Consent required')), 12_000)
+    );
+    const auth0 = makeAuth0Client({ getTokenSilently: vi.fn().mockReturnValue(refused) });
+    const manager = new AuthManager({ authentication: auth0, silentAuthTimeoutMs: 8_000 });
+    const result = expect(manager.getAccessToken({ waitPastDeadline: true })).rejects.toMatchObject(
+      {
+        name: 'SessionTimeoutError'
+      }
+    );
+    await vi.advanceTimersByTimeAsync(12_000);
+    await result;
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+    expect(auth0.getTokenWithPopup).not.toHaveBeenCalled();
+  });
+});
+
+describe('renewAccessTokenSilently', () => {
+  test('rejects instead of redirecting when the session is over', async () => {
+    const auth0 = makeAuth0Client({
+      getTokenSilently: vi.fn().mockRejectedValue(new Error('Login required'))
+    });
+    await expect(makeManager(auth0).renewAccessTokenSilently()).rejects.toThrow('Login required');
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+  });
+});
+
 describe('a token request that never reaches Auth0', () => {
   const offline = () =>
     makeAuth0Client({

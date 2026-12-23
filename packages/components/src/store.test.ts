@@ -31,6 +31,7 @@ function makeSdk(overrides: SdkOverrides = {}) {
       getUser: overrides.getUser ?? vi.fn().mockResolvedValue({ sub: 'auth0|usr_1' }),
       getAccessToken: vi.fn().mockResolvedValue('a-token'),
       getCachedAccessToken: vi.fn().mockResolvedValue(undefined),
+      renewAccessTokenSilently: vi.fn().mockResolvedValue('a-token'),
       login: vi.fn().mockResolvedValue(undefined),
       logout: vi.fn().mockResolvedValue(undefined)
     }
@@ -340,6 +341,53 @@ describe('silent session restoration', () => {
     await store.authentication.recoverSession();
     expect(store.authentication.state.error).toBeUndefined();
     expect(store.authentication.state.isAuthenticated).toBe(true);
+  });
+
+  const unreachable = () =>
+    Object.assign(new Error('Could not be reached'), { name: 'SessionUnreachableError' });
+
+  test.each([true, false])('renews once Auth0 is reachable (autoLogin %s)', async (autoLogin) => {
+    const sdk = makeSdk();
+    sdk.authentication.getAccessToken.mockRejectedValueOnce(unreachable());
+    const store = new PhotonClientStore(sdk, autoLogin);
+    await store.authentication.checkSession();
+    expect(store.authentication.state.isAuthenticated).toBe(false);
+
+    await store.authentication.recoverSession();
+    expect(store.authentication.state.isAuthenticated).toBe(true);
+    expect(store.authentication.state.error).toBeUndefined();
+  });
+
+  test('waits longer between renewals while Auth0 stays unreachable', async () => {
+    vi.useFakeTimers();
+    try {
+      const sdk = makeSdk();
+      sdk.authentication.getAccessToken.mockRejectedValue(unreachable());
+      sdk.authentication.renewAccessTokenSilently.mockRejectedValue(unreachable());
+      const store = new PhotonClientStore(sdk, true);
+      await store.authentication.checkSession();
+      for (let second = 0; second < 60; second += 5) {
+        await store.authentication.recoverSession();
+        vi.advanceTimersByTime(5_000);
+      }
+      // At 0, 10 and 30 seconds; the next would be at 70.
+      expect(sdk.authentication.renewAccessTokenSilently).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('stops renewing once Auth0 refuses, and leaves login to the user', async () => {
+    const sdk = makeSdk();
+    sdk.authentication.getAccessToken.mockRejectedValue(unreachable());
+    sdk.authentication.renewAccessTokenSilently.mockRejectedValue(new Error('Login required'));
+    const store = new PhotonClientStore(sdk, true);
+    await store.authentication.checkSession();
+    await store.authentication.recoverSession();
+    await store.authentication.recoverSession();
+    expect(store.authentication.state.error).toMatch(/sign in again/i);
+    expect(sdk.authentication.renewAccessTokenSilently).toHaveBeenCalledTimes(1);
+    expect(sdk.authentication.login).not.toHaveBeenCalled();
   });
 
   test('does not look for a late token unless sign-in timed out', async () => {

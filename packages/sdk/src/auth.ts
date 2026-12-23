@@ -42,14 +42,14 @@ export function stripAuthParams(search: string): string {
   return remaining ? `?${remaining}` : '';
 }
 
-class SessionTimeoutError extends Error {
+export class SessionTimeoutError extends Error {
   constructor() {
     super('Photon sign-in timed out. Please sign in again.');
     this.name = 'SessionTimeoutError';
   }
 }
 
-class SessionUnreachableError extends Error {
+export class SessionUnreachableError extends Error {
   constructor() {
     super('Photon sign-in could not be reached. Check your connection, then try again.');
     this.name = 'SessionUnreachableError';
@@ -190,9 +190,12 @@ export interface LogoutOptions {
 /**
  * Configuration options for getAccessToken
  * @param audience Audience to specify on the retrieved access token
+ * @param waitPastDeadline Wait for a slow renewal instead of giving up at silentAuthTimeoutMs.
+ * For API requests, which have no retry button to fall back on.
  */
 export interface GetAccessTokenOptions {
   audience?: string;
+  waitPastDeadline?: boolean;
 }
 
 /**
@@ -310,14 +313,6 @@ export class AuthManager {
     );
   }
 
-  // Ask Auth0 to remove its hidden iframe on the same deadline. Keep
-  // interactive login and consent popups on their own timeouts.
-  private silentOptions(opts: GetTokenSilentlyOptions): GetTokenSilentlyOptions {
-    return this.silentAuthTimeoutMs
-      ? { ...opts, timeoutInSeconds: this.silentAuthTimeoutMs / 1000 }
-      : opts;
-  }
-
   // Bound the Auth0 operation itself. Racing getAccessToken at the UI would
   // still allow a late rejection to start a redirect behind the retry button.
   private async waitForSilentAuth<T>(request: Promise<T>): Promise<T> {
@@ -337,8 +332,18 @@ export class AuthManager {
     }
   }
 
+  /** Tells "no answer" apart from "signed out" for clients that set a deadline. */
+  private toSessionError(e: unknown): unknown {
+    if (!this.silentAuthTimeoutMs) return e;
+    if ((e as { error?: string })?.error === 'timeout') return new SessionTimeoutError();
+    // fetch rejects with a TypeError only when the request got no answer. That
+    // says nothing about the session, and a redirect would fail the same way.
+    if (e instanceof TypeError) return new SessionUnreachableError();
+    return e;
+  }
+
   private _getAccessToken = async (
-    { audience }: { audience?: string } = {
+    { audience, waitPastDeadline = false }: GetAccessTokenOptions = {
       audience: this.audience
     }
   ): Promise<string> => {
@@ -349,26 +354,28 @@ export class AuthManager {
       }
     };
 
-    const getToken = () => this.authentication.getTokenSilently(this.silentOptions(opts));
+    const getToken = () => this.authentication.getTokenSilently(opts);
+    // Auth0 shares one promise between concurrent calls. Only a cache-only
+    // check (getCachedAccessToken) resolves empty; having joined one says
+    // nothing about the session, so ask again rather than redirect.
+    const request = getToken().then((result) => result ?? getToken());
     let token;
     try {
-      token = await this.waitForSilentAuth(
-        // Auth0 shares one promise between concurrent calls. Only a cache-only
-        // check (getCachedAccessToken) resolves empty; having joined one says
-        // nothing about the session, so ask again rather than redirect.
-        getToken().then((result) => result ?? getToken())
-      );
+      token = await this.waitForSilentAuth(request);
     } catch (e) {
-      if (e instanceof SessionTimeoutError) throw e;
-      if (this.silentAuthTimeoutMs && (e as { error?: string })?.error === 'timeout') {
-        throw new SessionTimeoutError();
+      const error = this.toSessionError(e);
+      if (error instanceof SessionTimeoutError && waitPastDeadline) {
+        // Use a late token, but never act on a late failure: a redirect now
+        // would run behind the retry button.
+        token = await request.catch(() => undefined);
       }
-      // fetch rejects with a TypeError only when the request got no answer. That
-      // says nothing about the session, and a redirect would fail the same way.
-      if (this.silentAuthTimeoutMs && e instanceof TypeError) {
-        throw new SessionUnreachableError();
+      if (
+        !token &&
+        (error instanceof SessionTimeoutError || error instanceof SessionUnreachableError)
+      ) {
+        throw error;
       }
-      if ((e as Error).message.includes('Consent required')) {
+      if (!token && (e as Error).message.includes('Consent required')) {
         token = await this.authentication.getTokenWithPopup(opts);
       }
     }
@@ -395,11 +402,30 @@ export class AuthManager {
    * @returns
    */
   public async getAccessToken(
-    { audience }: { audience?: string } = {
+    { audience, waitPastDeadline }: GetAccessTokenOptions = {
       audience: this.audience
     }
   ): Promise<string> {
-    return await this._getAccessToken({ audience: audience ?? this.audience });
+    return await this._getAccessToken({ audience: audience ?? this.audience, waitPastDeadline });
+  }
+
+  /**
+   * Renews the access token if needed. Never opens a popup or redirects; rejects instead.
+   * @returns
+   */
+  public async renewAccessTokenSilently(): Promise<string | undefined> {
+    try {
+      return await this.waitForSilentAuth(
+        this.authentication.getTokenSilently({
+          authorizationParams: {
+            audience: this.audience || undefined,
+            ...(this.organization ? { organization: this.organization } : {})
+          }
+        })
+      );
+    } catch (e) {
+      throw this.toSessionError(e);
+    }
   }
 
   /**
@@ -454,7 +480,7 @@ export class AuthManager {
       }
     };
 
-    return this.waitForSilentAuth(this.authentication.checkSession(this.silentOptions(opts)));
+    return this.waitForSilentAuth(this.authentication.checkSession(opts));
   }
 
   /**

@@ -110,9 +110,9 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
     void client.authentication.checkSession();
     makeTimer(
       async () => {
-        const { error, isLoading } = client.authentication.state;
         // A check can redirect, so don't run one behind the sign-in button.
-        if (error || isLoading || needsManualLogin()) return;
+        // Without autoLogin there is no button, and checks are the way back.
+        if (client.authentication.state.isLoading || needsManualLogin()) return;
         await client.authentication.checkSession();
       },
       60000,
@@ -182,24 +182,21 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
               clientRef={ref}
               appAnalyticsProperties={props.appAnalyticsProperties}
             >
-              <Show
-                when={!needsManualLogin()}
-                fallback={
-                  <div role="alert">
-                    <p>Photon couldn’t complete sign-in.</p>
-                    <p>
-                      {retryFailed()
-                        ? 'Unable to start sign-in. Please try again.'
-                        : client.authentication.state.error}
-                    </p>
-                    <button type="button" onClick={retryLogin}>
-                      Sign in to Photon
-                    </button>
-                  </div>
-                }
-              >
-                <slot />
+              <Show when={needsManualLogin()}>
+                <div role="alert">
+                  <p>Photon couldn’t complete sign-in.</p>
+                  <p>
+                    {retryFailed()
+                      ? 'Unable to start sign-in. Please try again.'
+                      : client.authentication.state.error}
+                  </p>
+                  <button type="button" onClick={retryLogin}>
+                    Sign in to Photon
+                  </button>
+                </div>
               </Show>
+              {/* Always rendered: partners put their own page in here too. */}
+              <slot />
             </AnalyticsEventListener>
           </SDKProvider>
         </GoogleServiceProvider>

@@ -39,6 +39,13 @@ const defaultOnRedirectCallback = (appState?: any): void => {
   }
 };
 
+const MAX_RENEWAL_DELAY_MS = 60_000;
+
+/** Auth0 gave no answer, so the session may still be good. */
+const isUnconfirmed = (err: unknown): err is Error =>
+  err instanceof Error &&
+  (err.name === 'SessionTimeoutError' || err.name === 'SessionUnreachableError');
+
 const CATALOG_TREATMENTS_FIELDS = gql`
   fragment CatalogTreatmentsFieldsComponentFragment on Catalog {
     treatments {
@@ -147,6 +154,8 @@ export class PhotonClientStore {
   public autoLogin: boolean;
   /** The last check got no answer, so the session may still be good. */
   private sessionUnconfirmed = false;
+  /** Set while Auth0 can't be reached at all: when to try again, and the wait after that. */
+  private renewal?: { at: number; delay: number };
 
   public constructor(sdk: PhotonClient, autoLogin = false) {
     this.sdk = sdk;
@@ -311,11 +320,36 @@ export class PhotonClientStore {
 
   /**
    * After a check that got no answer, picks up a token that arrived late or from another tab.
-   * Reads only the cache, so it can't restart sign-in behind the retry button.
+   * If Auth0 couldn't be reached, also renews, less and less often. Neither can redirect
+   * behind the retry button.
    */
   private async recoverSession() {
     if (!this.sessionUnconfirmed) return;
-    const token = await this.sdk.authentication.getCachedAccessToken();
+    const auth = this.sdk.authentication;
+    const { renewal } = this;
+    let token: string | undefined;
+    if (renewal && Date.now() >= renewal.at) {
+      const delay = Math.min(renewal.delay * 2, MAX_RENEWAL_DELAY_MS);
+      // Set before the request, so the next call doesn't start another one.
+      this.renewal = { at: Date.now() + delay, delay };
+      try {
+        token = await auth.renewAccessTokenSilently();
+      } catch (err) {
+        if (isUnconfirmed(err) || !this.sessionUnconfirmed) return;
+        // Auth0 answered, but not with a token. Only a new sign-in will help.
+        this.sessionUnconfirmed = false;
+        this.renewal = undefined;
+        this.setStore('authentication', {
+          // Without autoLogin there is no retry button, only the signed-out state.
+          error: this.autoLogin
+            ? 'Photon couldn’t confirm your session. Please sign in again.'
+            : undefined
+        });
+        return;
+      }
+    } else {
+      token = await auth.getCachedAccessToken();
+    }
     if (token && this.sessionUnconfirmed) await this.checkSession();
   }
 
@@ -348,14 +382,15 @@ export class PhotonClientStore {
         error: undefined
       });
       this.sessionUnconfirmed = false;
+      this.renewal = undefined;
     } catch (err) {
-      const unconfirmed =
-        err instanceof Error &&
-        (err.name === 'SessionTimeoutError' || err.name === 'SessionUnreachableError');
+      const unconfirmed = isUnconfirmed(err);
       // Slow or offline is not signed out. Keep the user's work on screen; the
       // next background check tries again.
       if (unconfirmed && this.store.authentication.isAuthenticated) return;
       this.sessionUnconfirmed = unconfirmed;
+      const unreachable = unconfirmed && err.name === 'SessionUnreachableError';
+      this.renewal = unreachable ? this.renewal ?? { at: 0, delay: 5_000 } : undefined;
       const needsLogin = err instanceof Error && (err.name === 'LoginLoopError' || unconfirmed);
       this.setStore('authentication', {
         user: undefined,

@@ -7,7 +7,7 @@ import {
   OnQueryUpdated
 } from '@apollo/client';
 import { setContext } from '@apollo/client/link/context/index.js';
-import { AuthManager } from './auth';
+import { AuthManager, SessionTimeoutError, SessionUnreachableError } from './auth';
 import { ClinicalQueryManager } from './clinical';
 import { ManagementQueryManager } from './management';
 import {
@@ -155,6 +155,9 @@ export class PhotonClient {
       cacheLocation: 'localstorage',
       useRefreshTokens: true,
       useRefreshTokensFallback: true,
+      // Limits the hidden iframe only. A per-call timeoutInSeconds would also
+      // stretch each token request to the deadline, leaving no time for a retry.
+      ...(silentAuthTimeoutMs ? { authorizeTimeoutInSeconds: silentAuthTimeoutMs / 1000 } : {}),
       authorizationParams: {
         redirect_uri: redirectURI,
         audience: this.audience,
@@ -188,8 +191,13 @@ export class PhotonClient {
       link: setContext(async (_, { headers: baseHeaders, ...rest }) => {
         let token: string | undefined;
         try {
-          token = await this.authentication.getAccessToken();
-        } catch {
+          token = await this.authentication.getAccessToken({ waitPastDeadline: true });
+        } catch (error) {
+          // No answer from Auth0. The API would reject this without a token, and
+          // the user would see "unauthorized" for what is a connection problem.
+          if (error instanceof SessionTimeoutError || error instanceof SessionUnreachableError) {
+            throw error;
+          }
           // Session expired or auth unavailable — proceed without token
           // so the request gets a proper 401 from the API
         }
@@ -268,7 +276,7 @@ export class PhotonClient {
     const getToken = async () => {
       let token: string | undefined;
       try {
-        token = await this.authentication.getAccessToken();
+        token = await this.authentication.getAccessToken({ waitPastDeadline: true });
       } catch {
         // Session expired or auth unavailable — proceed without token
         // so the request gets a proper 401 from the API

@@ -60,7 +60,9 @@ const Component = (props: { autoLogin: boolean; hideLoader: boolean; redirectPat
           client &&
           !authenticated() &&
           !isLoading() &&
-          (!props.autoLogin || client.authentication.state.error)
+          (!props.autoLogin || client.authentication.state.error) &&
+          // photon-client is already showing its own sign-in button.
+          !(client.autoLogin && client.authentication.state.error)
         }
       >
         <photon-login redirect-path={props.redirectPath} />
