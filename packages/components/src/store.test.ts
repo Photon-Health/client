@@ -282,3 +282,26 @@ describe('checkSession — silent sign-in', () => {
     expect(store.authentication.state.error).toBe('Allow cookies');
   });
 });
+
+test.each([true, false])(
+  'checkSession — an offline check leaves a signed-in user as they were (autoLogin %s)',
+  async (autoLogin) => {
+    const sdk = makeSdk();
+    jwtDecodeMock.mockReturnValue({ permissions: ['read:patient'] });
+    const store = new PhotonClientStore(sdk, autoLogin);
+    await store.authentication.checkSession();
+
+    sdk.authentication.getAccessToken.mockRejectedValue(
+      Object.assign(new Error('Offline'), { name: 'SessionUnreachableError' })
+    );
+    await store.authentication.checkSession();
+
+    // Losing the permissions alone would unmount the prescribe form.
+    expect(store.authentication.state).toMatchObject({
+      isAuthenticated: true,
+      permissions: ['read:patient'],
+      user: { sub: 'auth0|usr_1' }
+    });
+    expect(store.authentication.state.error).toBeUndefined();
+  }
+);

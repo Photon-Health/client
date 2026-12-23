@@ -322,6 +322,9 @@ export class PhotonClientStore {
           } = jwtDecode(token);
           permissions = decoded?.permissions || [];
         } catch (err: any) {
+          // Still signed in, just offline. Leave everything as it is, so the
+          // user keeps their work; the next check tries again.
+          if (err?.name === 'SessionUnreachableError') return;
           permissions = [];
           // The SDK refused to redirect again because the last login just came
           // back without a session. Published with isLoading below, so autoLogin
