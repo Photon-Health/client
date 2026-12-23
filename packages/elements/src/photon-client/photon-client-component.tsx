@@ -1,5 +1,5 @@
 import { customElement } from 'solid-element';
-import { createEffect, createSignal } from 'solid-js';
+import { createEffect, createSignal, Show } from 'solid-js';
 import { Env, PhotonClient } from '@photonhealth/sdk';
 import {
   AnalyticsEventListener,
@@ -57,7 +57,8 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
       clientId: props.id!,
       redirectURI,
       organization: props.org,
-      developmentMode: props.developmentMode
+      developmentMode: props.developmentMode,
+      silentAuthTimeoutInSeconds: 10
     },
     version
   );
@@ -66,6 +67,13 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
     console.info('[PhotonClient]: Development mode enabled');
   }
   const [store] = createSignal<PhotonClientStore>(client);
+
+  const retryLogin = () => {
+    const { pathname, search, hash } = window.location;
+    client.authentication.login({
+      appState: { returnTo: props.redirectPath || pathname + search + hash }
+    });
+  };
 
   const handleRedirect = async () => {
     const successfulRedirect = await store()?.authentication.handleRedirect();
@@ -147,6 +155,15 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
               clientRef={ref}
               appAnalyticsProperties={props.appAnalyticsProperties}
             >
+              <Show when={props.autoLogin && client.authentication.state.error}>
+                <div role="alert">
+                  <p>Photon couldn’t complete sign-in.</p>
+                  <p>{client.authentication.state.error}</p>
+                  <button type="button" onClick={retryLogin}>
+                    Sign in to Photon
+                  </button>
+                </div>
+              </Show>
               <slot />
             </AnalyticsEventListener>
           </SDKProvider>

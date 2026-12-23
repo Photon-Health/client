@@ -258,7 +258,9 @@ export class PhotonClientStore {
             if (!this.store.authentication.isAuthenticated) {
               this.setStore('authentication', {
                 ...this.store.authentication,
-                error: err?.message ?? 'Unable to complete sign in',
+                // The session check's own error says what to do about it.
+                error:
+                  this.store.authentication.error ?? err?.message ?? 'Unable to complete sign in',
                 isLoading: false
               });
             }
@@ -305,20 +307,13 @@ export class PhotonClientStore {
 
   private async checkSession() {
     try {
-      await this.sdk.authentication.checkSession();
-      const authenticated = await this.sdk.authentication.isAuthenticated();
-      this.setStore('authentication', {
-        ...this.store.authentication,
-        isAuthenticated: authenticated
-      });
-      const user = await this.sdk.authentication.getUser();
-
-      // @ts-ignore TODO: store will be updated soon, so this will change
-      const isUserLoggedIntoAnOrganization = !!user?.org_id;
+      // With autoLogin, getAccessToken below renews the session itself. Checking
+      // first would wait for the same silent sign-in up to three times.
+      const authenticated = this.autoLogin || (await this.sdk.authentication.isAuthenticated());
 
       let permissions: Permission[] = [];
-      let error = this.store.authentication.error;
-      if (this.autoLogin || authenticated) {
+      let error: string | undefined;
+      if (authenticated) {
         // getAccessToken is triggering the SSO screen to appear, so for auto-login=false, we don't want to call it
         try {
           const token = await this.sdk.authentication.getAccessToken();
@@ -327,6 +322,9 @@ export class PhotonClientStore {
           } = jwtDecode(token);
           permissions = decoded?.permissions || [];
         } catch (err: any) {
+          // Still signed in, just offline. Leave everything as it is, so the
+          // user keeps their work; the next check tries again.
+          if (err?.name === 'SessionUnreachableError') return;
           permissions = [];
           // The SDK refused to redirect again because the last login just came
           // back without a session. Published with isLoading below, so autoLogin
@@ -337,17 +335,15 @@ export class PhotonClientStore {
         }
       }
 
-      // @ts-ignore TODO store will be updated soon, so this will change
-      const selectedOrganizationId = this.sdk?.organization;
-      const isInOrg =
-        authenticated &&
-        !!selectedOrganizationId &&
-        isUserLoggedIntoAnOrganization &&
-        selectedOrganizationId === user.org_id;
+      // Renewal can change the user, so read it afterwards.
+      const user = authenticated ? await this.sdk.authentication.getUser() : undefined;
+      const isInOrg = !!this.sdk.organization && this.sdk.organization === user?.org_id;
 
       this.setStore('authentication', {
         ...this.store.authentication,
         user: user,
+        // A cached user is no use if signing in just failed.
+        isAuthenticated: !!user && !error,
         isLoading: false,
         isInOrg: isInOrg,
         permissions: permissions || [],
