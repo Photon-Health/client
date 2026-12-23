@@ -53,10 +53,10 @@ test('a silent iframe that never answers redirects to login, and a failed login 
   await expect.poll(() => logins).toEqual(['silent']);
   await expect(page.getByText('Host page')).toBeVisible();
 
-  await page.clock.fastForward(15_000);
+  await page.clock.fastForward(10_000);
   await expect.poll(() => logins).toEqual(['silent', 'interactive', 'silent']);
 
-  await page.clock.fastForward(15_000);
+  await page.clock.fastForward(10_000);
   const signIn = page.getByRole('button', { name: 'Sign in to Photon' });
   await expect(signIn).toBeVisible();
   await expect(page.getByText('Host page')).toBeVisible();

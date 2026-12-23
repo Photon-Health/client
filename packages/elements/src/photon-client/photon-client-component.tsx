@@ -58,7 +58,7 @@ export const PhotonClientComponent = (props: PhotonClientProps) => {
       redirectURI,
       organization: props.org,
       developmentMode: props.developmentMode,
-      silentAuthTimeoutInSeconds: 15
+      silentAuthTimeoutInSeconds: 10
     },
     version
   );
