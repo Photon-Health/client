@@ -108,3 +108,35 @@ describe('a stale URL from a failed code exchange', () => {
     expect(auth0.handleRedirectCallback).toHaveBeenCalledTimes(1);
   });
 });
+
+test('a login loop offers a sign-in button above the host content', async () => {
+  window.history.replaceState(null, '', '/prescribe?view=active#orders');
+  window.sessionStorage.setItem('photon:login-redirect-at', String(Date.now()));
+  auth0.getTokenSilently.mockRejectedValue(new Error('Login required'));
+  try {
+    const view = renderPhotonClient({ id: 'test-client', autoLogin: true });
+
+    const button = await view.findByRole('button', { name: 'Sign in to Photon' });
+    expect(view.getByRole('alert')).toHaveTextContent(/allow cookies/i);
+    expect(view.container.querySelector('slot')).toBeInTheDocument();
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+
+    await view.user.click(button);
+    expect(auth0.loginWithRedirect).toHaveBeenCalledWith(
+      expect.objectContaining({ appState: { returnTo: '/prescribe?view=active#orders' } })
+    );
+  } finally {
+    window.sessionStorage.clear();
+  }
+});
+
+test('an organization error tells the user why sign-in failed', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/prescribe?photon=true&error=access_denied&state=x&error_description=user%20is%20not%20part%20of%20the%20org_1'
+  );
+  const view = renderPhotonClient({ id: 'test-client', autoLogin: true });
+
+  expect(await view.findByRole('alert')).toHaveTextContent('User is not authorized');
+});
