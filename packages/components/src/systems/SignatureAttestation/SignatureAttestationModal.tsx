@@ -127,7 +127,10 @@ export const SignatureAttestationModal = (props: SignatureAttestationModalProps)
   const [submitting, setSubmitting] = createSignal(false);
 
   const refreshAttestationStatus = async () => {
-    const req = await getCurrentUserSignatureAttestationStatus(props.client);
+    // A request that never gets an answer, such as when offline, rejects.
+    const req = await getCurrentUserSignatureAttestationStatus(props.client).catch(
+      (error): DataReturn<GetCurrentUserSignatureAttestationStatusType> => ({ error })
+    );
     if (req.error || req.errors) {
       setStatus({
         status: 'ERROR',
