@@ -63,6 +63,8 @@ export interface PhotonClientOptions {
   connection?: string;
   uri?: string;
   developmentMode?: boolean;
+  /** How long to wait for Auth0's hidden iframe before redirecting to login. Auth0 defaults to 60. */
+  silentAuthTimeoutInSeconds?: number;
 }
 
 export class PhotonClient {
@@ -129,6 +131,7 @@ export class PhotonClient {
       audience,
       connection,
       uri,
+      silentAuthTimeoutInSeconds,
       developmentMode = false
     }: PhotonClientOptions,
     elementsVersion?: string
@@ -151,6 +154,9 @@ export class PhotonClient {
       cacheLocation: 'localstorage',
       useRefreshTokens: true,
       useRefreshTokensFallback: true,
+      ...(silentAuthTimeoutInSeconds
+        ? { authorizeTimeoutInSeconds: silentAuthTimeoutInSeconds }
+        : {}),
       authorizationParams: {
         redirect_uri: redirectURI,
         audience: this.audience,

@@ -304,3 +304,44 @@ describe('login loop breaker', () => {
     expect(auth0.loginWithRedirect).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a renewal that cannot reach Auth0', () => {
+  const offline = new TypeError('Failed to fetch');
+  const stalled = new Error("Timeout when executing 'fetch'");
+
+  beforeEach(() => window.sessionStorage.clear());
+
+  test.each([offline, stalled])('keeps a signed-in user on the page (%s)', async (error) => {
+    const auth0 = makeAuth0Client({
+      getTokenSilently: vi.fn().mockResolvedValueOnce('a-token').mockRejectedValue(error)
+    });
+    const manager = makeManager(auth0);
+    await manager.getAccessToken();
+
+    await expect(manager.getAccessToken()).rejects.toMatchObject({
+      name: 'SessionUnreachableError'
+    });
+    expect(auth0.loginWithRedirect).not.toHaveBeenCalled();
+  });
+
+  test('still redirects a signed-in user when Auth0 refuses', async () => {
+    const auth0 = makeAuth0Client({
+      getTokenSilently: vi
+        .fn()
+        .mockResolvedValueOnce('a-token')
+        .mockRejectedValue(new Error('Login required'))
+    });
+    const manager = makeManager(auth0);
+    await manager.getAccessToken();
+
+    await expect(manager.getAccessToken()).rejects.toThrow('Unable to retrieve access token');
+    expect(auth0.loginWithRedirect).toHaveBeenCalledTimes(1);
+  });
+
+  test('still redirects on page load, before there is a token', async () => {
+    const auth0 = makeAuth0Client({ getTokenSilently: vi.fn().mockRejectedValue(offline) });
+
+    await expect(makeManager(auth0).getAccessToken()).rejects.toThrow();
+    expect(auth0.loginWithRedirect).toHaveBeenCalledTimes(1);
+  });
+});

@@ -87,7 +87,7 @@ describe('handleRedirect — failed code exchange', () => {
 
     await store.authentication.handleRedirect();
 
-    expect(sdk.authentication.isAuthenticated).toHaveBeenCalled();
+    expect(sdk.authentication.getAccessToken).toHaveBeenCalled();
     expect(store.authentication.state.isAuthenticated).toBe(true);
   });
 
@@ -236,3 +236,72 @@ describe('checkSession — login loop', () => {
     expect(store.authentication.state.isLoading).toBe(false);
   });
 });
+
+describe('checkSession — silent sign-in', () => {
+  test('with autoLogin, renews once and reads the user afterwards', async () => {
+    const sdk = makeSdk();
+    sdk.organization = 'org_1';
+    sdk.authentication.getUser.mockResolvedValue({ sub: 'user', org_id: 'org_1' });
+    jwtDecodeMock.mockReturnValue({ permissions: ['read:patient'] });
+    const store = new PhotonClientStore(sdk, true);
+
+    await store.authentication.checkSession();
+
+    // Each of these would wait for the same hidden iframe again.
+    expect(sdk.authentication.checkSession).not.toHaveBeenCalled();
+    expect(sdk.authentication.isAuthenticated).not.toHaveBeenCalled();
+    expect(sdk.authentication.getAccessToken).toHaveBeenCalledTimes(1);
+    expect(sdk.authentication.getAccessToken).toHaveBeenCalledBefore(sdk.authentication.getUser);
+    expect(store.authentication.state).toMatchObject({
+      isLoading: false,
+      isAuthenticated: true,
+      isInOrg: true,
+      permissions: ['read:patient']
+    });
+  });
+
+  test('without autoLogin, a signed-out user is not sent to login', async () => {
+    const sdk = makeSdk({ isAuthenticated: vi.fn().mockResolvedValue(false) });
+    const store = new PhotonClientStore(sdk, false);
+
+    await store.authentication.checkSession();
+
+    expect(sdk.authentication.getAccessToken).not.toHaveBeenCalled();
+    expect(store.authentication.state).toMatchObject({ isLoading: false, isAuthenticated: false });
+  });
+
+  test('a failed exchange keeps the error that says what to do about it', async () => {
+    const sdk = makeSdk({ handleRedirect: vi.fn().mockRejectedValue(new Error('Invalid state')) });
+    sdk.authentication.getAccessToken.mockRejectedValue(
+      Object.assign(new Error('Allow cookies'), { name: 'LoginLoopError' })
+    );
+    const store = new PhotonClientStore(sdk, true);
+
+    await store.authentication.handleRedirect();
+
+    expect(store.authentication.state.error).toBe('Allow cookies');
+  });
+});
+
+test.each([true, false])(
+  'checkSession — an offline check leaves a signed-in user as they were (autoLogin %s)',
+  async (autoLogin) => {
+    const sdk = makeSdk();
+    jwtDecodeMock.mockReturnValue({ permissions: ['read:patient'] });
+    const store = new PhotonClientStore(sdk, autoLogin);
+    await store.authentication.checkSession();
+
+    sdk.authentication.getAccessToken.mockRejectedValue(
+      Object.assign(new Error('Offline'), { name: 'SessionUnreachableError' })
+    );
+    await store.authentication.checkSession();
+
+    // Losing the permissions alone would unmount the prescribe form.
+    expect(store.authentication.state).toMatchObject({
+      isAuthenticated: true,
+      permissions: ['read:patient'],
+      user: { sub: 'auth0|usr_1' }
+    });
+    expect(store.authentication.state.error).toBeUndefined();
+  }
+);
