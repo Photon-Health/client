@@ -57,6 +57,24 @@ export class LoginLoopError extends Error {
 }
 
 /**
+ * Thrown instead of redirecting when a signed-in user's token can't be renewed
+ * because Auth0 can't be reached. The session may still be good, so try again later.
+ */
+export class SessionUnreachableError extends Error {
+  public constructor() {
+    super('Unable to reach Photon sign-in. Check your connection, then try again.');
+    this.name = 'SessionUnreachableError';
+  }
+}
+
+/** fetch rejects with a TypeError when offline; Auth0 gives up on a stalled one with this message. */
+function isNetworkError(error: unknown): boolean {
+  return (
+    error instanceof TypeError || (error as Error)?.message === "Timeout when executing 'fetch'"
+  );
+}
+
+/**
  * How recent a previous automatic login redirect must be for another one to
  * count as a loop. A round trip through Auth0 with an existing session takes a
  * few seconds; a user coming back to an expired session takes far longer.
@@ -192,6 +210,9 @@ export class AuthManager {
 
   private connection?: string;
 
+  /** Whether this page has had a token, so the user is signed in. */
+  private hasHadToken = false;
+
   /**
    * @param config - Photon AuthManager configuration options
    * @remarks - Note, that organization is optional for scenarios in which a provider supports more than themselves.
@@ -308,6 +329,10 @@ export class AuthManager {
     try {
       token = await this.authentication.getTokenSilently(opts);
     } catch (e) {
+      // Being offline doesn't end a session, and redirecting would lose the page.
+      if (this.hasHadToken && isNetworkError(e)) {
+        throw new SessionUnreachableError();
+      }
       if ((e as Error).message.includes('Consent required')) {
         token = await this.authentication.getTokenWithPopup(opts);
       }
@@ -326,6 +351,7 @@ export class AuthManager {
       throw new Error('Unable to retrieve access token'); // Session likely expired
     }
     clearLoginAttempts();
+    this.hasHadToken = true;
     return token;
   };
 
