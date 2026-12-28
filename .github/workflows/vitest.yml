@@ -24,4 +24,3 @@ jobs:
       - run: npx nx run components:test
       - run: npx nx run elements:test
       - run: npx nx run app:test
-      - run: npx nx run patient:test

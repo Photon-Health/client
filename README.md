@@ -36,10 +36,6 @@ Available targets can be found in a project's `project.json`.
 
 See [clinical app README](apps/app/README.md)
 
-### Run patient app
-
-See [patient app README](apps/patient/README.md)
-
 ### Run components storybook
 
 See [components README](packages/components/README.md)

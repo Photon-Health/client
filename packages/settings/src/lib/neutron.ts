@@ -1,10 +1,8 @@
 import { MailOrderPharmacyConfigs } from '../types';
 
 import {
-  AMAZON_PHARMACY_ID,
   AMBROSIA_PHARMACY_ID,
   CAREPOINT_PHARMACY_ID,
-  COST_PLUS_PHARMACY_ID,
   CUREXA_PHARMACY_ID,
   DANIA_PHARMACY_ID,
   EMPOWER_PHARMACY_ID,
@@ -25,7 +23,6 @@ import {
   STRIVE_PHARMACY_ID,
   TAILORMADE_PHARMACY_ID,
   FUZERX_PHARMACY_ID,
-  WALMART_MAIL_ORDER_PHARMACY_ID,
   WELLS_PHARMACY_ID,
   WOMENS_INTERNATIONAL_PHARMACY_ID,
   BOSON_NEUTRON_NOVOCARE_PHARMACY_ID
@@ -37,8 +34,7 @@ import {
  */
 
 const defaultSettings = {
-  provider: [],
-  patient: []
+  provider: []
 };
 
 /**
@@ -48,8 +44,7 @@ const defaultSettings = {
 export const neutron = function (organizationId: string | undefined): MailOrderPharmacyConfigs {
   const orgConfig = organizationId ? orgMailOrders[organizationId] : undefined;
   return {
-    provider: orgConfig?.provider ?? defaultSettings.provider,
-    patient: orgConfig?.patient ?? defaultSettings.patient
+    provider: orgConfig?.provider ?? defaultSettings.provider
   };
 };
 
@@ -81,17 +76,11 @@ const orgMailOrders: Record<string, Partial<MailOrderPharmacyConfigs>> = {
       DANIA_PHARMACY_ID,
       GOGOMEDS_WEST_PHARMACY_ID,
       BOSON_NEUTRON_NOVOCARE_PHARMACY_ID
-    ],
-    patient: [AMAZON_PHARMACY_ID, COST_PLUS_PHARMACY_ID, WALMART_MAIL_ORDER_PHARMACY_ID]
+    ]
   },
   // NewCo (i.e. Photon send-to-patient demo)
   org_YiUudCToTSrjOuow: {
-    provider: [CAREPOINT_PHARMACY_ID],
-    patient: [AMAZON_PHARMACY_ID]
-  },
-  // Demo (demo's)
-  org_TY5GFYPIRo3xQGYM: {
-    patient: [AMAZON_PHARMACY_ID]
+    provider: [CAREPOINT_PHARMACY_ID]
   },
   // Jake's Test Org (photon as non-honeybee partner prescriber)
   org_FR93NzavObFoddnt: {
@@ -130,12 +119,7 @@ const orgMailOrders: Record<string, Partial<MailOrderPharmacyConfigs>> = {
   },
   // Sesame
   org_QFoulY6Ornx7dMdw: {
-    provider: [FOOTHILLS_PHARMACY_ID],
-    patient: [AMAZON_PHARMACY_ID]
-  },
-  // Pine Medical
-  org_AJ6WSTbag7RCfi0N: {
-    patient: [EMPOWER_PHARMACY_ID]
+    provider: [FOOTHILLS_PHARMACY_ID]
   },
   // Redbox Rx
   org_1orA5KZ4dOtDwVsC: {
@@ -144,10 +128,6 @@ const orgMailOrders: Record<string, Partial<MailOrderPharmacyConfigs>> = {
   // Lifeforce
   org_3QjCdlUhKYD3Y5Xd: {
     provider: [TAILORMADE_PHARMACY_ID, GOGOMEDS_PHARMACY_ID]
-  },
-  // Sana
-  org_nWFRQpF5fK1Fd0Ap: {
-    patient: [AMAZON_PHARMACY_ID]
   },
   // GoalMD
   org_4CKpLMduRVMHl2Ft: {
