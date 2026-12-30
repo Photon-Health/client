@@ -62,14 +62,8 @@ export function RadioGroupCardsProvider(props: RadioGroupCardsProps) {
   ];
 
   createEffect(() => {
-    if (props.value) {
+    if ('value' in props) {
       setState('selected', props.value);
-    }
-  });
-
-  createEffect(() => {
-    if (props.contextRef) {
-      props.contextRef(radioGroup);
     }
   });
 
@@ -155,7 +149,6 @@ export interface RadioGroupCardsProps {
   initSelected?: string;
   children: JSXElement;
   setSelected?: (selected: string) => void;
-  contextRef?: (context: RadioGroupCardsContextValue) => void;
 }
 
 function RadioGroupCardsRoot(props: RadioGroupCardsProps) {
