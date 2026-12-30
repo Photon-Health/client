@@ -1,9 +1,33 @@
+import { Prescription } from '@photonhealth/sdk/dist/types';
 import {
   noAdviceConstraint,
   combineAllRoutingConstraints,
   combineRoutingConstraints,
+  getRoutingConstraint,
   RoutingConstraint
 } from './RoutingConstraint';
+
+describe('getRoutingConstraint', () => {
+  it.each([
+    { packageDescription: '12.5 mg single-vial carton', packageNDC: '00002-1423-01' },
+    { packageDescription: '12.5 mg four-vial carton', packageNDC: '00002-1423-04' },
+    { packageDescription: '15 mg single-vial carton', packageNDC: '00002-2002-01' },
+    { packageDescription: '15 mg four-vial carton', packageNDC: '00002-2002-04' }
+  ])('routes the Zepbound $packageDescription only to LillyDirect Self Pay', ({ packageNDC }) => {
+    const routingConstraint = getRoutingConstraint(prescriptionForPackage(packageNDC));
+
+    expect(routingConstraint.routing_constraint_type).toBe('include');
+    expect(routingConstraint.constraint_pharmacies).toStrictEqual([
+      { id: 'phr_01J6APWHGNFJCE74SB031VYPHW', name: 'LillyDirect Self Pay Pharmacy Solutions' }
+    ]);
+  });
+
+  it('does not route a Zepbound vial package LillyDirect Self Pay is not known to accept', () => {
+    const routingConstraint = getRoutingConstraint(prescriptionForPackage('00002-1423-61'));
+
+    expect(routingConstraint.routing_constraint_type).toBe('no_routing');
+  });
+});
 
 describe('combineRoutingConstraints', () => {
   it('intersects include lists when both routing constraints are type include', () => {
@@ -384,3 +408,10 @@ describe('combineAllRoutingConstraints', () => {
     expect(combinedRc).toStrictEqual(noAdviceConstraint);
   });
 });
+
+function prescriptionForPackage(packageNDC: string): Prescription {
+  return {
+    id: 'rx_zepbound',
+    treatment: { name: 'Zepbound vial', codes: { packageNDC } }
+  } as Prescription;
+}

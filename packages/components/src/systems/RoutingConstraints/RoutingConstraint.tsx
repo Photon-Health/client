@@ -25,7 +25,9 @@ export function getRoutingConstraint(prescription: Prescription): RoutingConstra
     '00002121404',
     '00002134004',
     '00002200204',
-    '00002142304'
+    '00002200201',
+    '00002142304',
+    '00002142301'
   ];
   const invalidZepboundVialProducts = [
     '000021423',
