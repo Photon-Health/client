@@ -4,7 +4,7 @@ import { createSignal, onMount } from 'solid-js';
 import Text from '../../particles/Text';
 import { usePhotonClient } from '../SDKProvider';
 
-interface MailOrderPharmacyProps {
+interface PartnerPharmacyProps {
   pharmacyId: string;
 }
 
@@ -22,7 +22,7 @@ const GetPharmacyQuery = gql`
   }
 `;
 
-export function MailOrderPharmacy(props: MailOrderPharmacyProps) {
+export function PartnerPharmacy(props: PartnerPharmacyProps) {
   const client = usePhotonClient();
   const [pharmacy, setPharmacy] = createSignal<Pharmacy | null>(null);
 
