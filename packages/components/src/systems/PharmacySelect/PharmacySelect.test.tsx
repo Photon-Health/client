@@ -215,6 +215,23 @@ describe('when the selected mail order pharmacy cannot fill the order', () => {
     expect(screen.getByText(ROUTING_ALERT_TEXT)).toBeInTheDocument();
   });
 
+  test('alerts under the search as well as on the partner card when an unroutable partner is picked from the search', async () => {
+    const { user, selectionContext } = renderMailOrderSelect({
+      mailOrderPharmacyIds: ['phr_home_1', 'phr_mail_1'],
+      initialUnroutablePharmacyIds: ['phr_home_1']
+    });
+    expect(screen.getAllByText(ROUTING_ALERT_TEXT)).toHaveLength(1);
+
+    await user.click(screen.getByText('Search result phr_home_1'));
+
+    expect(screen.getAllByText(ROUTING_ALERT_TEXT)).toHaveLength(2);
+    expect(screen.getByTestId('home-delivery-selection')).toHaveTextContent('None');
+    expect(selectionContext().pharmacyId()).toBeUndefined();
+    screen
+      .getAllByRole('radio')
+      .forEach((partnerPharmacyRadio) => expect(partnerPharmacyRadio).not.toBeChecked());
+  });
+
   test('accepts a routable pharmacy afterwards and removes the alert', async () => {
     const { user, selectionContext } = renderMailOrderSelect({
       initialUnroutablePharmacyIds: ['phr_home_1']

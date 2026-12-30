@@ -71,28 +71,19 @@ export function PharmacySelect(props: PharmacySelectProps) {
   const [localPharmId, setLocalPharmId] = createSignal<string | undefined>();
   const [mailOrderId, setMailOrderId] = createSignal<string | undefined>();
   const [mailOrderOption, setMailOrderOption] = createSignal<PharmacyOption | undefined>();
-  const [rejectedMailOrderPharmacyId, setRejectedMailOrderPharmacyId] = createSignal<
+  const [rejectedSearchPharmacyId, setRejectedSearchPharmacyId] = createSignal<
     string | undefined
   >();
 
   const [tabs, setTabs] = createSignal<TabNamesEnum[]>([]);
   const [activeTab, setActiveTab] = createSignal<TabNamesEnum>(TabNamesEnum.sendToPatient);
 
-  const shouldAlertRejectedHomeDeliveryPharmacy = createMemo(() => {
-    const rejectedPharmacyId = rejectedMailOrderPharmacyId();
-    if (!rejectedPharmacyId || !unroutablePharmacyIds().has(rejectedPharmacyId)) {
-      return false;
-    }
-    const isPartnerPharmacy = pharmacySelectionContext
-      .mailOrderPharmacyIds()
-      ?.includes(rejectedPharmacyId);
-    return !isPartnerPharmacy;
-  });
+  const isUnroutable = (pharmacyId?: string) =>
+    Boolean(pharmacyId && unroutablePharmacyIds().has(pharmacyId));
 
   createEffect(() => {
-    const selectedMailOrderPharmacyId = mailOrderId();
-    if (selectedMailOrderPharmacyId && unroutablePharmacyIds().has(selectedMailOrderPharmacyId)) {
-      setRejectedMailOrderPharmacyId(selectedMailOrderPharmacyId);
+    if (isUnroutable(mailOrderId())) {
+      setRejectedSearchPharmacyId(mailOrderOption()?.id);
       setMailOrderOption(undefined);
       setMailOrderId(undefined);
     }
@@ -247,7 +238,7 @@ export function PharmacySelect(props: PharmacySelectProps) {
                 <MailOrderPharmacySearch
                   selected={mailOrderOption()}
                   selectPharmacy={(pharmacy) => {
-                    setRejectedMailOrderPharmacyId(undefined);
+                    setRejectedSearchPharmacyId(undefined);
                     setMailOrderOption(pharmacy);
                     setMailOrderId(pharmacy.id);
                     dispatchAnalyticsTrackEvent('fieldInteraction', {
@@ -258,7 +249,7 @@ export function PharmacySelect(props: PharmacySelectProps) {
                     });
                   }}
                 />
-                <Show when={shouldAlertRejectedHomeDeliveryPharmacy()}>
+                <Show when={isUnroutable(rejectedSearchPharmacyId())}>
                   <PharmacyRoutingAlert />
                 </Show>
                 {(pharmacySelectionContext.mailOrderPharmacyIds()?.length ?? 0) > 0 && (
@@ -268,7 +259,7 @@ export function PharmacySelect(props: PharmacySelectProps) {
                       label="Pharmacies"
                       value={mailOrderId()}
                       setSelected={(pharmacyId) => {
-                        setRejectedMailOrderPharmacyId(undefined);
+                        setRejectedSearchPharmacyId(undefined);
                         setMailOrderOption(undefined);
                         setMailOrderId(pharmacyId);
                         dispatchAnalyticsTrackEvent('fieldInteraction', {
@@ -283,8 +274,8 @@ export function PharmacySelect(props: PharmacySelectProps) {
                         {(id) => (
                           <RadioGroupCards.Option
                             value={id}
-                            disabled={unroutablePharmacyIds().has(id)}
-                            alert={unroutablePharmacyIds().has(id) && <PharmacyRoutingAlert />}
+                            disabled={isUnroutable(id)}
+                            alert={isUnroutable(id) && <PharmacyRoutingAlert />}
                           >
                             <MailOrderPharmacy pharmacyId={id} />
                           </RadioGroupCards.Option>
