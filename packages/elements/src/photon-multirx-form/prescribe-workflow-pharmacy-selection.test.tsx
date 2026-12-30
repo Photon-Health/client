@@ -206,7 +206,7 @@ test('asks for a pharmacy when the tabs are on screen and none was selected', as
   expect(createOrderSpy).not.toHaveBeenCalled();
 });
 
-test('makes the prescriber choose again when the home delivery pharmacy cannot fill the prescription', async () => {
+test('makes the prescriber choose again when the search pharmacy cannot fill the prescription', async () => {
   const createOrderSpy = vi.fn();
   server.use(
     draftPrescriptionOf(ZEPBOUND_AUTO_INJECTOR_TREATMENT),
@@ -252,6 +252,90 @@ test('makes the prescriber choose again when the home delivery pharmacy cannot f
   ).toBeGreaterThan(0);
   expect(createOrderSpy).not.toHaveBeenCalled();
 });
+
+test('sends the order to the partner pharmacy picked from the embed mail order ids', async () => {
+  const createOrderSpy = vi.fn();
+  server.use(
+    draftPrescriptionOf(UNCONSTRAINED_TREATMENT),
+    lambdasGql.query('GetPharmacy', ({ variables }) =>
+      HttpResponse.json({
+        data: {
+          pharmacy: generatePharmacy({
+            id: variables.id,
+            name: `Partner Pharmacy ${variables.id}`
+          })
+        }
+      })
+    ),
+    createOrderRecordedBy(createOrderSpy)
+  );
+
+  const { user, waitForPrescribeForm, addDraftPrescription, waitForDraftPrescription } =
+    renderPrescribeWorkflow({
+      enableOrder: true,
+      enableSendToPatient: true,
+      enableDeliveryPharmacies: true,
+      mailOrderIds: 'phr_partner_1,phr_partner_2'
+    });
+
+  await waitForPrescribeForm();
+  await addDraftPrescription();
+  await waitForDraftPrescription(UNCONSTRAINED_TREATMENT.name);
+
+  await user.click(screen.getByText('Mail Order'));
+  expect(await screen.findByText('Partner Pharmacy phr_partner_1')).toBeInTheDocument();
+  await user.click(await screen.findByText('Partner Pharmacy phr_partner_2'));
+  await user.click(screen.getByRole('button', { name: /^send$/i }));
+
+  await waitFor(() => {
+    expect(createOrderSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ pharmacyId: 'phr_partner_2' })
+    );
+  });
+});
+
+test('sends the order to the routable pharmacy picked from the mail order search', async () => {
+  const createOrderSpy = vi.fn();
+  server.use(
+    draftPrescriptionOf(UNCONSTRAINED_TREATMENT),
+    clinicalGql.query('GetMailOrderPharmacies', () =>
+      HttpResponse.json({
+        data: { pharmacies: [generatePharmacy({ id: 'phr_search_1', name: 'Search Pharmacy' })] }
+      })
+    ),
+    createOrderRecordedBy(createOrderSpy)
+  );
+
+  const { user, waitForPrescribeForm, addDraftPrescription, waitForDraftPrescription } =
+    renderPrescribeWorkflow({
+      enableOrder: true,
+      enableSendToPatient: true,
+      enableDeliveryPharmacies: true
+    });
+
+  await waitForPrescribeForm();
+  await addDraftPrescription();
+  await waitForDraftPrescription(UNCONSTRAINED_TREATMENT.name);
+
+  await user.click(screen.getByText('Mail Order'));
+  await user.click(await screen.findByRole('button', { name: 'Show options' }));
+  await user.click(await screen.findByRole('option', { name: /Search Pharmacy/ }));
+  await user.click(screen.getByRole('button', { name: /^send$/i }));
+
+  await waitFor(() => {
+    expect(createOrderSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ pharmacyId: 'phr_search_1' })
+    );
+  });
+});
+
+const createOrderRecordedBy = (createOrderSpy: (orderVariables: unknown) => void) =>
+  lambdasGql.mutation('createOrder', ({ variables }) => {
+    createOrderSpy(variables);
+    return HttpResponse.json({
+      data: { createOrder: { __typename: 'Order', id: 'ord_abc' } }
+    });
+  });
 
 const draftPrescriptionOf = (treatment: typeof ZEPBOUND_VIAL_TREATMENT) =>
   lambdasGql.mutation('CreatePrescription', ({ variables }) =>
