@@ -1,15 +1,7 @@
-import { createEffect, createMemo } from 'solid-js';
-import Banner, { BannerStatus } from '../../particles/Banner';
+import { createEffect, createMemo, Show } from 'solid-js';
+import Banner from '../../particles/Banner';
 import { Prescription } from '@photonhealth/sdk/dist/types';
 import { isValidPrescriptionRoutingConstraint, RoutingConstraint } from './RoutingConstraint';
-
-const getStatus = (numValidPharmacies: number): BannerStatus => {
-  if (numValidPharmacies <= 0) {
-    return 'error';
-  } else {
-    return 'warning';
-  }
-};
 
 const getConstraintPharmaciesString = (
   routingConstraint: RoutingConstraint,
@@ -74,9 +66,25 @@ export const PrescriptionRoutingAlert = (props: {
     }
   });
 
+  const message = () =>
+    getMessage(props.prescription, props.routingConstraint, numValidPharmacies());
+
   return (
-    <Banner iconName="exclamationTriangle" status={getStatus(numValidPharmacies())} withBorder>
-      {getMessage(props.prescription, props.routingConstraint, numValidPharmacies())}
-    </Banner>
+    <Show
+      when={numValidPharmacies() > 0}
+      fallback={
+        <Banner iconName="exclamationTriangle" status="error" withBorder>
+          {message()}
+        </Banner>
+      }
+    >
+      {/* Nothing is wrong and there is nothing to fix, so this reads as information, not a warning. */}
+      <Banner status="info">
+        <div class="flex flex-col gap-1">
+          <div class="font-medium text-gray-900">Pharmacy information</div>
+          <div class="text-sm text-gray-700">{message()}</div>
+        </div>
+      </Banner>
+    </Show>
   );
 };
