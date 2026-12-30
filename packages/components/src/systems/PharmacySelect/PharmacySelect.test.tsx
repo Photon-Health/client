@@ -1,6 +1,6 @@
 import { render, screen } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
-import { createSignal, For, useContext } from 'solid-js';
+import { createEffect, createSignal, For, useContext } from 'solid-js';
 import { vi } from 'vitest';
 import { MockPrescribeContext, MockPrescribeProvider } from '../TestMocks/MockPrescribeProvider';
 import {
@@ -232,6 +232,21 @@ describe('when the selected mail order pharmacy cannot fill the order', () => {
       .forEach((partnerPharmacyRadio) => expect(partnerPharmacyRadio).not.toBeChecked());
   });
 
+  test('empties the selection when an unroutable home delivery pharmacy is picked after a partner pharmacy', async () => {
+    const { user, publishedPharmacyIds } = renderMailOrderSelect({
+      mailOrderPharmacyIds: ['phr_mail_1'],
+      initialUnroutablePharmacyIds: ['phr_home_1']
+    });
+    publishedPharmacyIds.length = 0;
+
+    await user.click(screen.getByTestId('mail-pharmacy-phr_mail_1'));
+    await user.click(screen.getByText('Search result phr_home_1'));
+
+    expect(publishedPharmacyIds).toEqual(['phr_mail_1', undefined]);
+    expect(screen.getByRole('radio')).not.toBeChecked();
+    expect(screen.getByText(ROUTING_ALERT_TEXT)).toBeInTheDocument();
+  });
+
   test('accepts a routable pharmacy afterwards and removes the alert', async () => {
     const { user, selectionContext } = renderMailOrderSelect({
       initialUnroutablePharmacyIds: ['phr_home_1']
@@ -255,10 +270,12 @@ function renderMailOrderSelect(
   const [unroutablePharmacyIds, setUnroutablePharmacyIds] = createSignal(
     new Set(options.initialUnroutablePharmacyIds)
   );
+  const publishedPharmacyIds: (string | undefined)[] = [];
   let capturedSelectionContext!: PharmacySelectionContextType;
 
   const SelectionContextSpy = () => {
     capturedSelectionContext = useContext(MockPharmacySelectionContext)!;
+    createEffect(() => publishedPharmacyIds.push(capturedSelectionContext.pharmacyId()));
     return null;
   };
 
@@ -279,5 +296,10 @@ function renderMailOrderSelect(
     </MockPrescribeEventDispatchProvider>
   ));
 
-  return { user, selectionContext: () => capturedSelectionContext, setUnroutablePharmacyIds };
+  return {
+    user,
+    selectionContext: () => capturedSelectionContext,
+    setUnroutablePharmacyIds,
+    publishedPharmacyIds
+  };
 }

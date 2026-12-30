@@ -81,6 +81,8 @@ export function PharmacySelect(props: PharmacySelectProps) {
   const isUnroutable = (pharmacyId?: string) =>
     Boolean(pharmacyId && unroutablePharmacyIds().has(pharmacyId));
 
+  const routableMailOrderId = () => (isUnroutable(mailOrderId()) ? undefined : mailOrderId());
+
   createEffect(() => {
     if (isUnroutable(mailOrderId())) {
       setRejectedSearchPharmacyId(mailOrderOption()?.id);
@@ -153,7 +155,7 @@ export function PharmacySelect(props: PharmacySelectProps) {
     }
 
     if (activeTab() === TabNamesEnum.mailOrder) {
-      pharmacySelectionContext.setPharmacyId(mailOrderId());
+      pharmacySelectionContext.setPharmacyId(routableMailOrderId());
       return;
     }
 
