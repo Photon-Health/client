@@ -1,9 +1,18 @@
 import { types } from '@photonhealth/sdk';
-import { createEffect, createMemo, createSignal, For, onMount, Show, untrack } from 'solid-js';
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onMount,
+  Show,
+  untrack
+} from 'solid-js';
 import RadioGroupCards from '../../particles/RadioGroupCards';
 import Tabs from '../../particles/Tabs';
 import PickupPharmacySearch from '../PharmacySearch';
-import { MailOrderPharmacy } from './MailOrderPharmacy';
+import { PartnerMailOrderPharmacy } from './PartnerMailOrderPharmacy';
 import { SendToPatient } from './SendToPatient';
 import { usePrescribe } from '../PrescribeProvider';
 import { usePharmacySelectionContext } from '../PharmacySelect';
@@ -69,25 +78,40 @@ export function PharmacySelect(props: PharmacySelectProps) {
   const hasAddress = createMemo(() => Boolean(props.address?.trim()));
 
   const [localPharmId, setLocalPharmId] = createSignal<string | undefined>();
-  const [mailOrderId, setMailOrderId] = createSignal<string | undefined>();
-  const [mailOrderOption, setMailOrderOption] = createSignal<PharmacyOption | undefined>();
-  const [rejectedSearchPharmacyId, setRejectedSearchPharmacyId] = createSignal<
+  const [selectedSearchMailOrderPharmacy, setSelectedSearchMailOrderPharmacy] = createSignal<
+    PharmacyOption | undefined
+  >();
+  const [selectedPartnerMailOrderPharmacyId, setSelectedPartnerMailOrderPharmacyId] = createSignal<
+    string | undefined
+  >();
+  const [rejectedSearchMailOrderPharmacyId, setRejectedSearchMailOrderPharmacyId] = createSignal<
     string | undefined
   >();
 
   const [tabs, setTabs] = createSignal<TabNamesEnum[]>([]);
   const [activeTab, setActiveTab] = createSignal<TabNamesEnum>(TabNamesEnum.sendToPatient);
 
+  const selectedMailOrderPharmacyId = createMemo(
+    () => selectedSearchMailOrderPharmacy()?.id ?? selectedPartnerMailOrderPharmacyId()
+  );
+
   const isUnroutable = (pharmacyId?: string) =>
     Boolean(pharmacyId && unroutablePharmacyIds().has(pharmacyId));
 
-  const routableMailOrderId = () => (isUnroutable(mailOrderId()) ? undefined : mailOrderId());
+  const routableMailOrderPharmacyId = () =>
+    isUnroutable(selectedMailOrderPharmacyId()) ? undefined : selectedMailOrderPharmacyId();
 
   createEffect(() => {
-    if (isUnroutable(mailOrderId())) {
-      setRejectedSearchPharmacyId(mailOrderOption()?.id);
-      setMailOrderOption(undefined);
-      setMailOrderId(undefined);
+    const searchMailOrderPharmacyId = selectedSearchMailOrderPharmacy()?.id;
+    if (isUnroutable(searchMailOrderPharmacyId)) {
+      setRejectedSearchMailOrderPharmacyId(searchMailOrderPharmacyId);
+      setSelectedSearchMailOrderPharmacy(undefined);
+    }
+  });
+
+  createEffect(() => {
+    if (isUnroutable(selectedPartnerMailOrderPharmacyId())) {
+      setSelectedPartnerMailOrderPharmacyId(undefined);
     }
   });
 
@@ -143,6 +167,33 @@ export function PharmacySelect(props: PharmacySelectProps) {
     });
   };
 
+  const trackMailOrderPharmacySelected = (pharmacyId: string) => {
+    dispatchAnalyticsTrackEvent('fieldInteraction', {
+      name: 'Field Interaction',
+      formName: 'select_pharmacy',
+      fieldName: 'pharmacyId',
+      value: pharmacyId
+    });
+  };
+
+  const selectSearchMailOrderPharmacy = (searchMailOrderPharmacy: PharmacyOption) => {
+    batch(() => {
+      setRejectedSearchMailOrderPharmacyId(undefined);
+      setSelectedPartnerMailOrderPharmacyId(undefined);
+      setSelectedSearchMailOrderPharmacy(searchMailOrderPharmacy);
+    });
+    trackMailOrderPharmacySelected(searchMailOrderPharmacy.id);
+  };
+
+  const selectPartnerMailOrderPharmacy = (partnerMailOrderPharmacyId: string) => {
+    batch(() => {
+      setRejectedSearchMailOrderPharmacyId(undefined);
+      setSelectedSearchMailOrderPharmacy(undefined);
+      setSelectedPartnerMailOrderPharmacyId(partnerMailOrderPharmacyId);
+    });
+    trackMailOrderPharmacySelected(partnerMailOrderPharmacyId);
+  };
+
   // Propagate selected pharmacy back to pharmacySelectionContext
   // based on changes in activeTab or pharmacy Ids
   createEffect(() => {
@@ -155,7 +206,7 @@ export function PharmacySelect(props: PharmacySelectProps) {
     }
 
     if (activeTab() === TabNamesEnum.mailOrder) {
-      pharmacySelectionContext.setPharmacyId(routableMailOrderId());
+      pharmacySelectionContext.setPharmacyId(routableMailOrderPharmacyId());
       return;
     }
 
@@ -238,48 +289,30 @@ export function PharmacySelect(props: PharmacySelectProps) {
             >
               <div class="space-y-4">
                 <MailOrderPharmacySearch
-                  selected={mailOrderOption()}
-                  selectPharmacy={(pharmacy) => {
-                    setRejectedSearchPharmacyId(undefined);
-                    setMailOrderOption(pharmacy);
-                    setMailOrderId(pharmacy.id);
-                    dispatchAnalyticsTrackEvent('fieldInteraction', {
-                      name: 'Field Interaction',
-                      formName: 'select_pharmacy',
-                      fieldName: 'pharmacyId',
-                      value: pharmacy.id
-                    });
-                  }}
+                  selected={selectedSearchMailOrderPharmacy()}
+                  selectPharmacy={selectSearchMailOrderPharmacy}
                 />
-                <Show when={isUnroutable(rejectedSearchPharmacyId())}>
+                <Show when={isUnroutable(rejectedSearchMailOrderPharmacyId())}>
                   <PharmacyRoutingAlert />
                 </Show>
-                {(pharmacySelectionContext.mailOrderPharmacyIds()?.length ?? 0) > 0 && (
+                {(pharmacySelectionContext.partnerMailOrderPharmacyIds()?.length ?? 0) > 0 && (
                   <div class="space-y-2">
                     <label class="text-sm font-medium">Choose a partner pharmacy</label>
                     <RadioGroupCards
                       label="Pharmacies"
-                      value={mailOrderId()}
-                      setSelected={(pharmacyId) => {
-                        setRejectedSearchPharmacyId(undefined);
-                        setMailOrderOption(undefined);
-                        setMailOrderId(pharmacyId);
-                        dispatchAnalyticsTrackEvent('fieldInteraction', {
-                          name: 'Field Interaction',
-                          formName: 'select_pharmacy',
-                          fieldName: 'pharmacyId',
-                          value: pharmacyId
-                        });
-                      }}
+                      value={selectedMailOrderPharmacyId()}
+                      setSelected={selectPartnerMailOrderPharmacy}
                     >
-                      <For each={pharmacySelectionContext.mailOrderPharmacyIds() || []}>
-                        {(id) => (
+                      <For each={pharmacySelectionContext.partnerMailOrderPharmacyIds() || []}>
+                        {(partnerMailOrderPharmacyId) => (
                           <RadioGroupCards.Option
-                            value={id}
-                            disabled={isUnroutable(id)}
-                            alert={isUnroutable(id) && <PharmacyRoutingAlert />}
+                            value={partnerMailOrderPharmacyId}
+                            disabled={isUnroutable(partnerMailOrderPharmacyId)}
+                            alert={
+                              isUnroutable(partnerMailOrderPharmacyId) && <PharmacyRoutingAlert />
+                            }
                           >
-                            <MailOrderPharmacy pharmacyId={id} />
+                            <PartnerMailOrderPharmacy pharmacyId={partnerMailOrderPharmacyId} />
                           </RadioGroupCards.Option>
                         )}
                       </For>
