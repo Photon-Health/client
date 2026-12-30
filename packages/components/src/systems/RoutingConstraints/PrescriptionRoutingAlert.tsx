@@ -7,7 +7,7 @@ const getStatus = (numValidPharmacies: number): BannerStatus => {
   if (numValidPharmacies <= 0) {
     return 'error';
   } else {
-    return 'warning';
+    return 'info';
   }
 };
 
@@ -75,7 +75,11 @@ export const PrescriptionRoutingAlert = (props: {
   });
 
   return (
-    <Banner iconName="exclamationTriangle" status={getStatus(numValidPharmacies())} withBorder>
+    <Banner
+      iconName={numValidPharmacies() > 0 ? 'informationCircle' : 'exclamationTriangle'}
+      status={getStatus(numValidPharmacies())}
+      withBorder
+    >
       {getMessage(props.prescription, props.routingConstraint, numValidPharmacies())}
     </Banner>
   );
