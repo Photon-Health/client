@@ -27,6 +27,17 @@ const ZEPBOUND_VIAL_TREATMENT = {
   }
 };
 
+const ZEPBOUND_AUTO_INJECTOR_TREATMENT = {
+  __typename: 'Treatment',
+  id: 'trt_123',
+  name: 'Zepbound 2.5mg/0.5mL auto-injector',
+  codes: {
+    __typename: 'TreatmentCodes',
+    packageNDC: '00002-2460-80',
+    productNDC: '00002-2460'
+  }
+};
+
 const UNCONSTRAINED_TREATMENT = {
   __typename: 'Treatment',
   id: 'trt_123',
@@ -191,6 +202,53 @@ test('asks for a pharmacy when the tabs are on screen and none was selected', as
 
   expect(
     (await screen.findAllByText(/Please choose a pharmacy for Local Pickup/i)).length
+  ).toBeGreaterThan(0);
+  expect(createOrderSpy).not.toHaveBeenCalled();
+});
+
+test('makes the prescriber choose again when the home delivery pharmacy cannot fill the prescription', async () => {
+  const createOrderSpy = vi.fn();
+  server.use(
+    draftPrescriptionOf(ZEPBOUND_AUTO_INJECTOR_TREATMENT),
+    clinicalGql.query('GetMailOrderPharmacies', () =>
+      HttpResponse.json({
+        data: { pharmacies: [generatePharmacy({ id: LILLY_DIRECT_ID, name: LILLY_DIRECT_NAME })] }
+      })
+    ),
+    lambdasGql.mutation('createOrder', ({ variables }) => {
+      createOrderSpy(variables);
+      return HttpResponse.json({
+        data: { createOrder: { __typename: 'Order', id: 'ord_abc' } }
+      });
+    })
+  );
+
+  const { user, waitForPrescribeForm, addDraftPrescription, waitForDraftPrescription } =
+    renderPrescribeWorkflow({
+      enableOrder: true,
+      enableSendToPatient: true,
+      enableDeliveryPharmacies: true
+    });
+
+  await waitForPrescribeForm();
+  await addDraftPrescription();
+  await waitForDraftPrescription(ZEPBOUND_AUTO_INJECTOR_TREATMENT.name);
+
+  await user.click(screen.getByText('Mail Order'));
+  await user.click(await screen.findByRole('button', { name: 'Show options' }));
+  await user.click(await screen.findByRole('option', { name: new RegExp(LILLY_DIRECT_NAME) }));
+
+  expect(
+    await screen.findByText(
+      'One or more prescriptions in the order cannot be filled at this pharmacy.'
+    )
+  ).toBeInTheDocument();
+  expect(screen.queryByDisplayValue(new RegExp(LILLY_DIRECT_NAME))).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: /^send$/i }));
+
+  expect(
+    (await screen.findAllByText(/Please choose a pharmacy for Mail Order/i)).length
   ).toBeGreaterThan(0);
   expect(createOrderSpy).not.toHaveBeenCalled();
 });

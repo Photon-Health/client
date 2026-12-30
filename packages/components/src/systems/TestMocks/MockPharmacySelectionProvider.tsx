@@ -37,6 +37,7 @@ interface MockPharmacySelectionProviderProps {
   enableSendToPatient?: boolean;
   enableDeliveryPharmacies?: boolean;
   mailOrderPharmacyIds?: string[];
+  unroutablePharmacyIds?: Set<string>;
 }
 
 export function MockPharmacySelectionProvider(props: MockPharmacySelectionProviderProps) {
@@ -45,7 +46,8 @@ export function MockPharmacySelectionProvider(props: MockPharmacySelectionProvid
     enableLocalPickup: () => props.enableLocalPickup ?? true,
     enableSendToPatient: () => props.enableSendToPatient ?? true,
     enableDeliveryPharmacies: () => props.enableDeliveryPharmacies ?? true,
-    mailOrderPharmacyIds: () => props.mailOrderPharmacyIds
+    mailOrderPharmacyIds: () => props.mailOrderPharmacyIds,
+    unroutablePharmacyIds: () => props.unroutablePharmacyIds ?? new Set<string>()
   }));
 
   return (
