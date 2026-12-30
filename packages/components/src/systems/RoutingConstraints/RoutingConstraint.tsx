@@ -21,9 +21,13 @@ export function getRoutingConstraint(prescription: Prescription): RoutingConstra
 
   const validZepboundVialPackages = [
     '00002015204',
+    '00002015201',
     '00002024304',
+    '00002024301',
     '00002121404',
+    '00002121401',
     '00002134004',
+    '00002134001',
     '00002200204',
     '00002200201',
     '00002142304',

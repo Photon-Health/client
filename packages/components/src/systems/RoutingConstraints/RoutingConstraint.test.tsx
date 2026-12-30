@@ -9,6 +9,14 @@ import {
 
 describe('getRoutingConstraint', () => {
   it.each([
+    { packageDescription: '2.5 mg single-vial carton', packageNDC: '00002-0152-01' },
+    { packageDescription: '2.5 mg four-vial carton', packageNDC: '00002-0152-04' },
+    { packageDescription: '5 mg single-vial carton', packageNDC: '00002-0243-01' },
+    { packageDescription: '5 mg four-vial carton', packageNDC: '00002-0243-04' },
+    { packageDescription: '7.5 mg single-vial carton', packageNDC: '00002-1214-01' },
+    { packageDescription: '7.5 mg four-vial carton', packageNDC: '00002-1214-04' },
+    { packageDescription: '10 mg single-vial carton', packageNDC: '00002-1340-01' },
+    { packageDescription: '10 mg four-vial carton', packageNDC: '00002-1340-04' },
     { packageDescription: '12.5 mg single-vial carton', packageNDC: '00002-1423-01' },
     { packageDescription: '12.5 mg four-vial carton', packageNDC: '00002-1423-04' },
     { packageDescription: '15 mg single-vial carton', packageNDC: '00002-2002-01' },
