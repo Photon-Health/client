@@ -78,13 +78,13 @@ export function PharmacySelect(props: PharmacySelectProps) {
   const hasAddress = createMemo(() => Boolean(props.address?.trim()));
 
   const [localPharmId, setLocalPharmId] = createSignal<string | undefined>();
-  const [selectedSearchPharmacy, setSelectedSearchPharmacy] = createSignal<
+  const [selectedSearchMailOrderPharmacy, setSelectedSearchMailOrderPharmacy] = createSignal<
     PharmacyOption | undefined
   >();
   const [selectedPartnerMailOrderPharmacyId, setSelectedPartnerMailOrderPharmacyId] = createSignal<
     string | undefined
   >();
-  const [rejectedSearchPharmacyId, setRejectedSearchPharmacyId] = createSignal<
+  const [rejectedSearchMailOrderPharmacyId, setRejectedSearchMailOrderPharmacyId] = createSignal<
     string | undefined
   >();
 
@@ -92,7 +92,7 @@ export function PharmacySelect(props: PharmacySelectProps) {
   const [activeTab, setActiveTab] = createSignal<TabNamesEnum>(TabNamesEnum.sendToPatient);
 
   const selectedMailOrderPharmacyId = createMemo(
-    () => selectedSearchPharmacy()?.id ?? selectedPartnerMailOrderPharmacyId()
+    () => selectedSearchMailOrderPharmacy()?.id ?? selectedPartnerMailOrderPharmacyId()
   );
 
   const isUnroutable = (pharmacyId?: string) =>
@@ -102,10 +102,10 @@ export function PharmacySelect(props: PharmacySelectProps) {
     isUnroutable(selectedMailOrderPharmacyId()) ? undefined : selectedMailOrderPharmacyId();
 
   createEffect(() => {
-    const searchPharmacyId = selectedSearchPharmacy()?.id;
-    if (isUnroutable(searchPharmacyId)) {
-      setRejectedSearchPharmacyId(searchPharmacyId);
-      setSelectedSearchPharmacy(undefined);
+    const searchMailOrderPharmacyId = selectedSearchMailOrderPharmacy()?.id;
+    if (isUnroutable(searchMailOrderPharmacyId)) {
+      setRejectedSearchMailOrderPharmacyId(searchMailOrderPharmacyId);
+      setSelectedSearchMailOrderPharmacy(undefined);
     }
   });
 
@@ -176,19 +176,19 @@ export function PharmacySelect(props: PharmacySelectProps) {
     });
   };
 
-  const selectSearchPharmacy = (searchPharmacy: PharmacyOption) => {
+  const selectSearchMailOrderPharmacy = (searchMailOrderPharmacy: PharmacyOption) => {
     batch(() => {
-      setRejectedSearchPharmacyId(undefined);
+      setRejectedSearchMailOrderPharmacyId(undefined);
       setSelectedPartnerMailOrderPharmacyId(undefined);
-      setSelectedSearchPharmacy(searchPharmacy);
+      setSelectedSearchMailOrderPharmacy(searchMailOrderPharmacy);
     });
-    trackMailOrderPharmacySelected(searchPharmacy.id);
+    trackMailOrderPharmacySelected(searchMailOrderPharmacy.id);
   };
 
   const selectPartnerMailOrderPharmacy = (partnerMailOrderPharmacyId: string) => {
     batch(() => {
-      setRejectedSearchPharmacyId(undefined);
-      setSelectedSearchPharmacy(undefined);
+      setRejectedSearchMailOrderPharmacyId(undefined);
+      setSelectedSearchMailOrderPharmacy(undefined);
       setSelectedPartnerMailOrderPharmacyId(partnerMailOrderPharmacyId);
     });
     trackMailOrderPharmacySelected(partnerMailOrderPharmacyId);
@@ -289,10 +289,10 @@ export function PharmacySelect(props: PharmacySelectProps) {
             >
               <div class="space-y-4">
                 <MailOrderPharmacySearch
-                  selected={selectedSearchPharmacy()}
-                  selectPharmacy={selectSearchPharmacy}
+                  selected={selectedSearchMailOrderPharmacy()}
+                  selectPharmacy={selectSearchMailOrderPharmacy}
                 />
-                <Show when={isUnroutable(rejectedSearchPharmacyId())}>
+                <Show when={isUnroutable(rejectedSearchMailOrderPharmacyId())}>
                   <PharmacyRoutingAlert />
                 </Show>
                 {(pharmacySelectionContext.partnerMailOrderPharmacyIds()?.length ?? 0) > 0 && (
