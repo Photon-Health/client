@@ -101,6 +101,12 @@ export type PrescribeProps = {
   groupId?: string;
 };
 
+// AppSync puts the API's error type beside the message, outside the GraphQL error spec
+const isPharmacyRejection = (error: unknown) => {
+  const { graphQLErrors } = (error ?? {}) as { graphQLErrors?: readonly { errorType?: string }[] };
+  return Boolean(graphQLErrors?.some(({ errorType }) => errorType === 'INVALID_PHARMACY'));
+};
+
 const calculateNeedsSupervisor = ({
   credentials,
   state
@@ -147,6 +153,16 @@ export function PrescribeWorkflow(props: PrescribeProps) {
   const { screeningAlerts } = usePrescriptionScreening();
 
   const [overrideScreenAlerts, setOverrideScreenAlerts] = createSignal<boolean>(false);
+
+  // The API's rejection asks for another pharmacy, which the "cannot be filled at any pharmacies"
+  // alert contradicts, so that alert hides until the pharmacy or the prescriptions change.
+  const [isPharmacyRejected, setIsPharmacyRejected] = createSignal<boolean>(false);
+  createEffect(() => {
+    pharmacySelectionContext.pharmacyId();
+    pharmacySelectionContext.fulfillmentType();
+    draftPrescriptions();
+    setIsPharmacyRejected(false);
+  });
 
   const hasPatientAddress = createMemo(() => {
     const address = props.formStore?.address?.value ?? props.formStore?.patient?.value?.address;
@@ -448,6 +464,7 @@ export function PrescribeWorkflow(props: PrescribeProps) {
         isCombinedOrder: false
       });
     } catch (err) {
+      setIsPharmacyRejected(isPharmacyRejection(err));
       dispatchOrderError([err as GraphQLFormattedError]);
       setIsLoading(false);
       triggerToast({
@@ -601,6 +618,7 @@ export function PrescribeWorkflow(props: PrescribeProps) {
                   catalogId={props.catalogId}
                   allowOffCatalogSearch={props.allowOffCatalogSearch}
                   disableList={props.disableList}
+                  hideUnfillableAlerts={isPharmacyRejected()}
                 />
                 <Show when={props.enableOrder && needsSupervisor()}>
                   <SupervisorCard actions={props.formActions} store={props.formStore} />

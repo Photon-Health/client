@@ -38,6 +38,18 @@ const ZEPBOUND_AUTO_INJECTOR_TREATMENT = {
   }
 };
 
+// Same product as the vial above, in a package no pharmacy can fill.
+const UNFILLABLE_ZEPBOUND_TREATMENT = {
+  __typename: 'Treatment',
+  id: 'trt_123',
+  name: 'Zepbound 2.5mg/0.5mL unfillable vial',
+  codes: {
+    __typename: 'TreatmentCodes',
+    packageNDC: '00002-0152-01',
+    productNDC: '00002-0152'
+  }
+};
+
 const UNCONSTRAINED_TREATMENT = {
   __typename: 'Treatment',
   id: 'trt_123',
@@ -251,6 +263,57 @@ test('makes the prescriber choose again when the home delivery pharmacy cannot f
     (await screen.findAllByText(/Please choose a pharmacy for Mail Order/i)).length
   ).toBeGreaterThan(0);
   expect(createOrderSpy).not.toHaveBeenCalled();
+});
+
+const UNFILLABLE_ALERT = `${UNFILLABLE_ZEPBOUND_TREATMENT.name} cannot be filled at any pharmacies.`;
+const REJECTION = `The selected pharmacy cannot fill ${UNFILLABLE_ZEPBOUND_TREATMENT.name}. Please choose another pharmacy.`;
+
+const sendUnfillablePrescription = async (error: { message: string; errorType: string }) => {
+  server.use(
+    draftPrescriptionOf(UNFILLABLE_ZEPBOUND_TREATMENT),
+    lambdasGql.mutation('createOrder', () => HttpResponse.json({ data: null, errors: [error] }))
+  );
+  const { user, waitForPrescribeForm, addDraftPrescription, waitForDraftPrescription } =
+    renderPrescribeWorkflow({
+      enableOrder: true,
+      enableLocalPickup: true,
+      enableSendToPatient: true,
+      optionalPatientAddress: true
+    });
+
+  await waitForPrescribeForm();
+  await addDraftPrescription();
+  await waitForDraftPrescription(UNFILLABLE_ZEPBOUND_TREATMENT.name);
+
+  // The prescriber is warned before sending.
+  expect(screen.getByText(UNFILLABLE_ALERT)).toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: /^send$/i }));
+  expect((await screen.findAllByText(error.message)).length).toBeGreaterThan(0);
+
+  return { user };
+};
+
+test('does not contradict the error that asks for another pharmacy, until the choice changes', async () => {
+  const { user } = await sendUnfillablePrescription({
+    message: REJECTION,
+    errorType: 'INVALID_PHARMACY'
+  });
+
+  expect(screen.queryByText(UNFILLABLE_ALERT)).not.toBeInTheDocument();
+
+  await user.click(screen.getByText('Local Pickup'));
+
+  expect(await screen.findByText(UNFILLABLE_ALERT)).toBeInTheDocument();
+});
+
+test('keeps warning that no pharmacy can fill a prescription when the order fails for another reason', async () => {
+  await sendUnfillablePrescription({
+    message: 'Unexpected error occurred',
+    errorType: 'SERVER_ERROR'
+  });
+
+  expect(screen.getByText(UNFILLABLE_ALERT)).toBeInTheDocument();
 });
 
 const draftPrescriptionOf = (treatment: typeof ZEPBOUND_VIAL_TREATMENT) =>

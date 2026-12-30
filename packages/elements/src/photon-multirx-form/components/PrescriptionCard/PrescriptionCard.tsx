@@ -22,12 +22,21 @@ export const PrescriptionCard = (props: {
   catalogId?: string;
   allowOffCatalogSearch?: boolean;
   disableList?: DisabledMedicationsPrefill;
+  hideUnfillableAlerts?: boolean;
 }) => {
   let prescriptionFormRef: HTMLDivElement | undefined;
   let prescriptionsCardRef: HTMLDivElement | undefined;
   const pharmacySelectionContext = usePharmacySelectionContext();
   const { draftPrescriptions, isLoadingPrefills } = useDraftPrescriptions();
   const [showForm, setShowForm] = createSignal<boolean>(false);
+
+  const routingConstraints = () =>
+    pharmacySelectionContext
+      .routingConstraints()
+      .filter(
+        (constraint) =>
+          !props.hideUnfillableAlerts || constraint.routing_constraint_type !== 'no_routing'
+      );
 
   createEffect(() => {
     // When prefills are done loading, decide if form should be hidden
@@ -74,7 +83,7 @@ export const PrescriptionCard = (props: {
             actions={props.actions}
             store={props.store}
             expandForm={() => setShowForm(true)}
-            routingConstraints={pharmacySelectionContext.routingConstraints()}
+            routingConstraints={routingConstraints()}
             enableOrder={props.enableOrder}
           />
           <Show when={!showForm()}>
