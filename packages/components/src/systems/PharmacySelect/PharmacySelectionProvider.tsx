@@ -44,7 +44,7 @@ export interface PharmacySelectionContextType {
   enableLocalPickup: Accessor<boolean>;
   enableSendToPatient: Accessor<boolean>;
   enableDeliveryPharmacies: Accessor<boolean>;
-  partnerPharmacyIds: Accessor<string[] | undefined>;
+  partnerMailOrderPharmacyIds: Accessor<string[] | undefined>;
 
   // Actions
   setPharmacyId: (id: string | undefined) => void;
@@ -148,7 +148,7 @@ export const PharmacySelectionProvider = (props: PharmacySelectionProviderProps)
   );
   const enableSendToPatient = createMemo(() => props.enableSendToPatient ?? false);
   const enableDeliveryPharmacies = createMemo(() => props.enableDeliveryPharmacies ?? false);
-  const partnerPharmacyIds = createMemo(() =>
+  const partnerMailOrderPharmacyIds = createMemo(() =>
     props.mailOrderIds ? props.mailOrderIds.split(',') : undefined
   );
 
@@ -174,7 +174,7 @@ export const PharmacySelectionProvider = (props: PharmacySelectionProviderProps)
     enableLocalPickup,
     enableSendToPatient,
     enableDeliveryPharmacies,
-    partnerPharmacyIds,
+    partnerMailOrderPharmacyIds,
 
     setPharmacyId,
     setFulfillmentType,

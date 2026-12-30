@@ -23,7 +23,7 @@ export const mockPharmacySelectionContextValues = (): PharmacySelectionContextTy
     enableLocalPickup: () => true,
     enableSendToPatient: () => true,
     enableDeliveryPharmacies: () => true,
-    partnerPharmacyIds: () => undefined,
+    partnerMailOrderPharmacyIds: () => undefined,
     setPharmacyId,
     setFulfillmentType,
     setUpdatePreferredPharmacy,
@@ -36,7 +36,7 @@ interface MockPharmacySelectionProviderProps {
   enableLocalPickup?: boolean;
   enableSendToPatient?: boolean;
   enableDeliveryPharmacies?: boolean;
-  partnerPharmacyIds?: string[];
+  partnerMailOrderPharmacyIds?: string[];
   unroutablePharmacyIds?: Set<string>;
 }
 
@@ -46,7 +46,7 @@ export function MockPharmacySelectionProvider(props: MockPharmacySelectionProvid
     enableLocalPickup: () => props.enableLocalPickup ?? true,
     enableSendToPatient: () => props.enableSendToPatient ?? true,
     enableDeliveryPharmacies: () => props.enableDeliveryPharmacies ?? true,
-    partnerPharmacyIds: () => props.partnerPharmacyIds,
+    partnerMailOrderPharmacyIds: () => props.partnerMailOrderPharmacyIds,
     unroutablePharmacyIds: () => props.unroutablePharmacyIds ?? new Set<string>()
   }));
 

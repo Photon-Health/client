@@ -12,7 +12,7 @@ import {
 import RadioGroupCards from '../../particles/RadioGroupCards';
 import Tabs from '../../particles/Tabs';
 import PickupPharmacySearch from '../PharmacySearch';
-import { PartnerPharmacy } from './PartnerPharmacy';
+import { PartnerMailOrderPharmacy } from './PartnerMailOrderPharmacy';
 import { SendToPatient } from './SendToPatient';
 import { usePrescribe } from '../PrescribeProvider';
 import { usePharmacySelectionContext } from '../PharmacySelect';
@@ -81,7 +81,7 @@ export function PharmacySelect(props: PharmacySelectProps) {
   const [selectedSearchPharmacy, setSelectedSearchPharmacy] = createSignal<
     PharmacyOption | undefined
   >();
-  const [selectedPartnerPharmacyId, setSelectedPartnerPharmacyId] = createSignal<
+  const [selectedPartnerMailOrderPharmacyId, setSelectedPartnerMailOrderPharmacyId] = createSignal<
     string | undefined
   >();
   const [rejectedSearchPharmacyId, setRejectedSearchPharmacyId] = createSignal<
@@ -92,7 +92,7 @@ export function PharmacySelect(props: PharmacySelectProps) {
   const [activeTab, setActiveTab] = createSignal<TabNamesEnum>(TabNamesEnum.sendToPatient);
 
   const selectedMailOrderPharmacyId = createMemo(
-    () => selectedSearchPharmacy()?.id ?? selectedPartnerPharmacyId()
+    () => selectedSearchPharmacy()?.id ?? selectedPartnerMailOrderPharmacyId()
   );
 
   const isUnroutable = (pharmacyId?: string) =>
@@ -110,8 +110,8 @@ export function PharmacySelect(props: PharmacySelectProps) {
   });
 
   createEffect(() => {
-    if (isUnroutable(selectedPartnerPharmacyId())) {
-      setSelectedPartnerPharmacyId(undefined);
+    if (isUnroutable(selectedPartnerMailOrderPharmacyId())) {
+      setSelectedPartnerMailOrderPharmacyId(undefined);
     }
   });
 
@@ -179,19 +179,19 @@ export function PharmacySelect(props: PharmacySelectProps) {
   const selectSearchPharmacy = (searchPharmacy: PharmacyOption) => {
     batch(() => {
       setRejectedSearchPharmacyId(undefined);
-      setSelectedPartnerPharmacyId(undefined);
+      setSelectedPartnerMailOrderPharmacyId(undefined);
       setSelectedSearchPharmacy(searchPharmacy);
     });
     trackMailOrderPharmacySelected(searchPharmacy.id);
   };
 
-  const selectPartnerPharmacy = (partnerPharmacyId: string) => {
+  const selectPartnerMailOrderPharmacy = (partnerMailOrderPharmacyId: string) => {
     batch(() => {
       setRejectedSearchPharmacyId(undefined);
       setSelectedSearchPharmacy(undefined);
-      setSelectedPartnerPharmacyId(partnerPharmacyId);
+      setSelectedPartnerMailOrderPharmacyId(partnerMailOrderPharmacyId);
     });
-    trackMailOrderPharmacySelected(partnerPharmacyId);
+    trackMailOrderPharmacySelected(partnerMailOrderPharmacyId);
   };
 
   // Propagate selected pharmacy back to pharmacySelectionContext
@@ -295,22 +295,24 @@ export function PharmacySelect(props: PharmacySelectProps) {
                 <Show when={isUnroutable(rejectedSearchPharmacyId())}>
                   <PharmacyRoutingAlert />
                 </Show>
-                {(pharmacySelectionContext.partnerPharmacyIds()?.length ?? 0) > 0 && (
+                {(pharmacySelectionContext.partnerMailOrderPharmacyIds()?.length ?? 0) > 0 && (
                   <div class="space-y-2">
                     <label class="text-sm font-medium">Choose a partner pharmacy</label>
                     <RadioGroupCards
                       label="Pharmacies"
                       value={selectedMailOrderPharmacyId()}
-                      setSelected={selectPartnerPharmacy}
+                      setSelected={selectPartnerMailOrderPharmacy}
                     >
-                      <For each={pharmacySelectionContext.partnerPharmacyIds() || []}>
-                        {(partnerPharmacyId) => (
+                      <For each={pharmacySelectionContext.partnerMailOrderPharmacyIds() || []}>
+                        {(partnerMailOrderPharmacyId) => (
                           <RadioGroupCards.Option
-                            value={partnerPharmacyId}
-                            disabled={isUnroutable(partnerPharmacyId)}
-                            alert={isUnroutable(partnerPharmacyId) && <PharmacyRoutingAlert />}
+                            value={partnerMailOrderPharmacyId}
+                            disabled={isUnroutable(partnerMailOrderPharmacyId)}
+                            alert={
+                              isUnroutable(partnerMailOrderPharmacyId) && <PharmacyRoutingAlert />
+                            }
                           >
-                            <PartnerPharmacy pharmacyId={partnerPharmacyId} />
+                            <PartnerMailOrderPharmacy pharmacyId={partnerMailOrderPharmacyId} />
                           </RadioGroupCards.Option>
                         )}
                       </For>

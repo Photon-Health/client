@@ -72,8 +72,8 @@ vi.mock('../PharmacySearch/MailOrderPharmacySearch', () => ({
   )
 }));
 
-vi.mock('./PartnerPharmacy', () => ({
-  PartnerPharmacy: (props: { pharmacyId: string }) => (
+vi.mock('./PartnerMailOrderPharmacy', () => ({
+  PartnerMailOrderPharmacy: (props: { pharmacyId: string }) => (
     <span data-testid={`partner-pharmacy-${props.pharmacyId}`}>{props.pharmacyId}</span>
   )
 }));
@@ -113,7 +113,7 @@ test('tab switching updates fulfillment type and preserves pharmacy selection pe
         enableSendToPatient={true}
         enableLocalPickup={true}
         enableDeliveryPharmacies={true}
-        partnerPharmacyIds={['phr_partner_1', 'phr_partner_2']}
+        partnerMailOrderPharmacyIds={['phr_partner_1', 'phr_partner_2']}
       >
         <MockPrescribeProvider>
           <ContextSpy />
@@ -161,7 +161,7 @@ test('tab switching updates fulfillment type and preserves pharmacy selection pe
 describe('choosing between search and partner pharmacies', () => {
   test('clears the search pharmacy when a partner pharmacy is picked', async () => {
     const { user, selectionContext } = renderMailOrderSelect({
-      partnerPharmacyIds: ['phr_partner_1']
+      partnerMailOrderPharmacyIds: ['phr_partner_1']
     });
 
     await user.click(screen.getByText('Search result phr_search_1'));
@@ -176,7 +176,7 @@ describe('choosing between search and partner pharmacies', () => {
 
   test('unchecks the partner pharmacy when a search pharmacy is picked', async () => {
     const { user, selectionContext } = renderMailOrderSelect({
-      partnerPharmacyIds: ['phr_partner_1']
+      partnerMailOrderPharmacyIds: ['phr_partner_1']
     });
 
     await user.click(screen.getByTestId('partner-pharmacy-phr_partner_1'));
@@ -191,7 +191,7 @@ describe('choosing between search and partner pharmacies', () => {
 
   test('checks the partner card when that partner is picked from the search', async () => {
     const { user, selectionContext } = renderMailOrderSelect({
-      partnerPharmacyIds: ['phr_search_1']
+      partnerMailOrderPharmacyIds: ['phr_search_1']
     });
 
     await user.click(screen.getByText('Search result phr_search_1'));
@@ -203,7 +203,7 @@ describe('choosing between search and partner pharmacies', () => {
 
   test('never publishes an empty selection while switching between search and partner pharmacies', async () => {
     const { user, publishedPharmacyIds } = renderMailOrderSelect({
-      partnerPharmacyIds: ['phr_partner_1']
+      partnerMailOrderPharmacyIds: ['phr_partner_1']
     });
     publishedPharmacyIds.length = 0;
 
@@ -233,7 +233,7 @@ describe('choosing between search and partner pharmacies', () => {
     { source: 'partner', pickedText: 'phr_partner_1', pharmacyId: 'phr_partner_1' }
   ])('tracks a $source pharmacy pick', async ({ pickedText, pharmacyId }) => {
     const { user, trackedPharmacyIdInteractions } = renderMailOrderSelect({
-      partnerPharmacyIds: ['phr_partner_1']
+      partnerMailOrderPharmacyIds: ['phr_partner_1']
     });
 
     await user.click(screen.getByText(pickedText));
@@ -272,7 +272,7 @@ describe('when the selected mail order pharmacy cannot fill the order', () => {
 
   test('clears an unroutable partner pharmacy without switching to another partner', async () => {
     const { user, selectionContext, setUnroutablePharmacyIds } = renderMailOrderSelect({
-      partnerPharmacyIds: ['phr_partner_1', 'phr_partner_2']
+      partnerMailOrderPharmacyIds: ['phr_partner_1', 'phr_partner_2']
     });
 
     await user.click(screen.getByTestId('partner-pharmacy-phr_partner_1'));
@@ -283,13 +283,15 @@ describe('when the selected mail order pharmacy cannot fill the order', () => {
     expect(selectionContext().pharmacyId()).toBeUndefined();
     screen
       .getAllByRole('radio')
-      .forEach((partnerPharmacyRadio) => expect(partnerPharmacyRadio).not.toBeChecked());
+      .forEach((partnerMailOrderPharmacyRadio) =>
+        expect(partnerMailOrderPharmacyRadio).not.toBeChecked()
+      );
     expect(screen.getAllByText(ROUTING_ALERT_TEXT)).toHaveLength(1);
   });
 
   test('does not switch an unroutable search pharmacy to a partner pharmacy', async () => {
     const { user, selectionContext } = renderMailOrderSelect({
-      partnerPharmacyIds: ['phr_partner_1'],
+      partnerMailOrderPharmacyIds: ['phr_partner_1'],
       initialUnroutablePharmacyIds: ['phr_search_1']
     });
 
@@ -302,7 +304,7 @@ describe('when the selected mail order pharmacy cannot fill the order', () => {
 
   test('alerts under the search as well as on the partner card when an unroutable partner is picked from the search', async () => {
     const { user, selectionContext } = renderMailOrderSelect({
-      partnerPharmacyIds: ['phr_search_1', 'phr_partner_1'],
+      partnerMailOrderPharmacyIds: ['phr_search_1', 'phr_partner_1'],
       initialUnroutablePharmacyIds: ['phr_search_1']
     });
     expect(screen.getAllByText(ROUTING_ALERT_TEXT)).toHaveLength(1);
@@ -314,7 +316,9 @@ describe('when the selected mail order pharmacy cannot fill the order', () => {
     expect(selectionContext().pharmacyId()).toBeUndefined();
     screen
       .getAllByRole('radio')
-      .forEach((partnerPharmacyRadio) => expect(partnerPharmacyRadio).not.toBeChecked());
+      .forEach((partnerMailOrderPharmacyRadio) =>
+        expect(partnerMailOrderPharmacyRadio).not.toBeChecked()
+      );
   });
 
   test('tracks but never publishes an unroutable search pharmacy', async () => {
@@ -330,7 +334,7 @@ describe('when the selected mail order pharmacy cannot fill the order', () => {
 
   test('does not let the prescriber pick an unroutable partner pharmacy', async () => {
     const { user, selectionContext, trackedPharmacyIdInteractions } = renderMailOrderSelect({
-      partnerPharmacyIds: ['phr_partner_1'],
+      partnerMailOrderPharmacyIds: ['phr_partner_1'],
       initialUnroutablePharmacyIds: ['phr_partner_1']
     });
 
@@ -343,7 +347,7 @@ describe('when the selected mail order pharmacy cannot fill the order', () => {
 
   test('clears both the search and the partner card when a partner picked from the search becomes unroutable', async () => {
     const { user, selectionContext, setUnroutablePharmacyIds } = renderMailOrderSelect({
-      partnerPharmacyIds: ['phr_search_1']
+      partnerMailOrderPharmacyIds: ['phr_search_1']
     });
 
     await user.click(screen.getByText('Search result phr_search_1'));
@@ -358,7 +362,7 @@ describe('when the selected mail order pharmacy cannot fill the order', () => {
 
   test('removes the search alert when a partner pharmacy is picked instead', async () => {
     const { user, selectionContext } = renderMailOrderSelect({
-      partnerPharmacyIds: ['phr_partner_1'],
+      partnerMailOrderPharmacyIds: ['phr_partner_1'],
       initialUnroutablePharmacyIds: ['phr_search_1']
     });
 
@@ -386,7 +390,7 @@ describe('when the selected mail order pharmacy cannot fill the order', () => {
 
   test('empties the selection when an unroutable search pharmacy is picked after a partner pharmacy', async () => {
     const { user, publishedPharmacyIds } = renderMailOrderSelect({
-      partnerPharmacyIds: ['phr_partner_1'],
+      partnerMailOrderPharmacyIds: ['phr_partner_1'],
       initialUnroutablePharmacyIds: ['phr_search_1']
     });
     publishedPharmacyIds.length = 0;
@@ -417,7 +421,7 @@ describe('when the selected mail order pharmacy cannot fill the order', () => {
 
 function renderMailOrderSelect(
   options: {
-    partnerPharmacyIds?: string[];
+    partnerMailOrderPharmacyIds?: string[];
     initialUnroutablePharmacyIds?: string[];
     enableLocalPickup?: boolean;
   } = {}
@@ -443,7 +447,7 @@ function renderMailOrderSelect(
         enableSendToPatient={false}
         enableLocalPickup={options.enableLocalPickup ?? false}
         enableDeliveryPharmacies={true}
-        partnerPharmacyIds={options.partnerPharmacyIds}
+        partnerMailOrderPharmacyIds={options.partnerMailOrderPharmacyIds}
         unroutablePharmacyIds={unroutablePharmacyIds()}
       >
         <MockPrescribeProvider>
