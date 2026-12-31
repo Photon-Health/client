@@ -67,7 +67,7 @@
     "jsdom": "^30.0.1",
     "lint-staged": "^15.2.10",
     "msw": "^2.12.14",
-    "nx": "23.2.1",
+    "nx": "23.3.3",
     "postcss": "8.5.23",
     "postcss-selector-parser": "^7.1.7",
     "prettier": "^2.8.1",
